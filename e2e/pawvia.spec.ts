@@ -288,8 +288,22 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.locator("[data-render-tier='static']").first()).toBeVisible();
 
-    // Measure requestAnimationFrame frame time sample on Hero
-    await page.goto("/en", { waitUntil: "domcontentloaded" });
+    // Measure requestAnimationFrame frame time sample on Hero & verify click stability + context loss fallback
+    await page.goto("/en", { waitUntil: "networkidle" });
+    const heroStage = page.getByRole("region", { name: /Interactive 3D showcase/i });
+    await expect(heroStage).toBeVisible();
+    await heroStage.click();
+    await heroStage.click();
+
+    const hadCanvas = (await heroStage.locator("canvas").count()) > 0;
+    if (hadCanvas) {
+      await heroStage.locator("canvas").first().evaluate((canvas) => {
+        canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+      });
+      await expect(heroStage).toHaveAttribute("data-render-tier", "static");
+      await expect(heroStage.locator("canvas")).toHaveCount(0);
+    }
+
     const frameStats = await page.evaluate(async () => {
       return await new Promise<{ frames: number; avgMs: number }>((resolve) => {
         const times: number[] = [];

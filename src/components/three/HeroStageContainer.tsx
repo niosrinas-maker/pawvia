@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import {
+  Component,
   useCallback,
   useEffect,
   useRef,
@@ -9,6 +10,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import { Smartphone } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -21,6 +23,31 @@ const LazyHeroStageCanvas = dynamic(() => import("@/components/three/HeroStageCa
 
 interface DeviceOrientationWithPermission {
   requestPermission?: () => Promise<"granted" | "denied">;
+}
+
+interface HeroErrorBoundaryProps {
+  onError: () => void;
+  children: ReactNode;
+}
+
+class HeroCanvasErrorBoundary extends Component<
+  HeroErrorBoundaryProps,
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
 }
 
 const emptySubscribe = () => () => {};
@@ -54,11 +81,15 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
   const needsMotionPermission = useNeedsMotionPermission();
   const [idleReady, setIdleReady] = useState(false);
   const [canvasLoaded, setCanvasLoaded] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
   const [inView, setInView] = useState(true);
   const [tabVisible, setTabVisible] = useState(true);
-  const [pointerTarget, setPointerTarget] = useState({ x: 0, y: 0 });
-  const [keyboardRotation, setKeyboardRotation] = useState({ x: 0, y: 0 });
+  const [staticPointerTarget, setStaticPointerTarget] = useState({ x: 0, y: 0 });
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const keyboardRef = useRef({ x: 0, y: 0 });
   const [motionGranted, setMotionGranted] = useState(false);
+
+  const effectiveTier: RenderTier = webglFailed ? "static" : tier;
 
   // Schedule WebGL mount after browser idle
   useEffect(() => {
@@ -113,12 +144,15 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
       if (event.gamma === null || event.beta === null) return;
       const nx = Math.max(-1, Math.min(1, event.gamma / 35));
       const ny = Math.max(-1, Math.min(1, (event.beta - 45) / 35));
-      setPointerTarget({ x: nx, y: ny });
+      pointerRef.current = { x: nx, y: ny };
+      if (effectiveTier === "static") {
+        setStaticPointerTarget({ x: nx, y: ny });
+      }
     };
 
     window.addEventListener("deviceorientation", onOrientation);
     return () => window.removeEventListener("deviceorientation", onOrientation);
-  }, [needsMotionPermission, motionGranted]);
+  }, [needsMotionPermission, motionGranted, effectiveTier]);
 
   const handleRequestMotion = async () => {
     const doe = window.DeviceOrientationEvent as unknown as
@@ -141,36 +175,43 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
     if (!rect.width || !rect.height) return;
     const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-    setPointerTarget({
+    const next = {
       x: Math.max(-1, Math.min(1, nx)),
       y: Math.max(-1, Math.min(1, ny)),
-    });
+    };
+    pointerRef.current = next;
+    if (effectiveTier === "static" || !canvasLoaded) {
+      setStaticPointerTarget(next);
+    }
   };
 
   const handlePointerLeave = () => {
-    setPointerTarget({ x: 0, y: 0 });
+    pointerRef.current = { x: 0, y: 0 };
+    if (effectiveTier === "static" || !canvasLoaded) {
+      setStaticPointerTarget({ x: 0, y: 0 });
+    }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = 0.14;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      setKeyboardRotation((prev) => ({ ...prev, y: prev.y - step }));
+      keyboardRef.current = { ...keyboardRef.current, y: keyboardRef.current.y - step };
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      setKeyboardRotation((prev) => ({ ...prev, y: prev.y + step }));
+      keyboardRef.current = { ...keyboardRef.current, y: keyboardRef.current.y + step };
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setKeyboardRotation((prev) => ({
-        ...prev,
-        x: Math.max(-0.5, prev.x - step),
-      }));
+      keyboardRef.current = {
+        ...keyboardRef.current,
+        x: Math.max(-0.5, keyboardRef.current.x - step),
+      };
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setKeyboardRotation((prev) => ({
-        ...prev,
-        x: Math.min(0.5, prev.x + step),
-      }));
+      keyboardRef.current = {
+        ...keyboardRef.current,
+        x: Math.min(0.5, keyboardRef.current.x + step),
+      };
     }
   };
 
@@ -178,7 +219,12 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
     setCanvasLoaded(true);
   }, []);
 
-  const showWebGL = tier !== "static" && idleReady;
+  const handleWebGLFallback = useCallback(() => {
+    setCanvasLoaded(false);
+    setWebglFailed(true);
+  }, []);
+
+  const showWebGL = effectiveTier !== "static" && idleReady;
 
   return (
     <div
@@ -189,7 +235,7 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
-      data-render-tier={tier}
+      data-render-tier={effectiveTier}
       className="relative h-[340px] w-full rounded-[28px] bg-[radial-gradient(circle_at_center,rgba(253,232,228,0.85)_0%,rgba(255,249,243,0)_74%)] focus-visible:outline-2 focus-visible:outline-blush-deep sm:h-[420px] lg:h-[480px]"
     >
       {/* Static poster always renders immediately for instant LCP and zero CLS */}
@@ -198,7 +244,7 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
           showWebGL && canvasLoaded ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
       >
-        <HeroStageStatic pointerOffset={pointerTarget} />
+        <HeroStageStatic pointerOffset={staticPointerTarget} />
       </div>
 
       {/* Lazy-loaded R3F stage fades in over poster when ready */}
@@ -208,14 +254,17 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
             canvasLoaded ? "opacity-100" : "opacity-0"
           }`}
         >
-          <LazyHeroStageCanvas
-            initialTier={tier}
-            pointerTarget={pointerTarget}
-            keyboardRotation={keyboardRotation}
-            isRtl={isRtl}
-            active={inView && tabVisible}
-            onCanvasReady={handleCanvasReady}
-          />
+          <HeroCanvasErrorBoundary onError={handleWebGLFallback}>
+            <LazyHeroStageCanvas
+              initialTier={effectiveTier}
+              pointerRef={pointerRef}
+              keyboardRef={keyboardRef}
+              isRtl={isRtl}
+              active={inView && tabVisible}
+              onCanvasReady={handleCanvasReady}
+              onFallback={handleWebGLFallback}
+            />
+          </HeroCanvasErrorBoundary>
         </div>
       )}
 

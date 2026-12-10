@@ -1,6 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, Float, Lightformer, PerformanceMonitor, useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -8,8 +16,8 @@ import { getCappedDpr, type RenderTier } from "@/lib/three/render-tier";
 
 interface HeroSceneProps {
   tier: Exclude<RenderTier, "static">;
-  pointerTarget: { x: number; y: number };
-  keyboardRotation: { x: number; y: number };
+  pointerRef: MutableRefObject<{ x: number; y: number }>;
+  keyboardRef: MutableRefObject<{ x: number; y: number }>;
   isRtl: boolean;
 }
 
@@ -202,13 +210,6 @@ function TexturedSweaterShowcase({
     "/demo/pink-bow-main.jpg",
   ]);
 
-  useEffect(() => {
-    return () => {
-      nordicTex.dispose();
-      blushTex.dispose();
-    };
-  }, [nordicTex, blushTex]);
-
   return (
     <group>
       {/* Main cozy knit-sweater showcase card */}
@@ -234,8 +235,8 @@ function TexturedSweaterShowcase({
 
 function HeroSceneContent({
   tier,
-  pointerTarget,
-  keyboardRotation,
+  pointerRef,
+  keyboardRef,
   isRtl,
 }: HeroSceneProps) {
   const rootRef = useRef<THREE.Group>(null);
@@ -247,6 +248,8 @@ function HeroSceneContent({
     const t = clock.getElapsedTime();
     const root = rootRef.current;
     if (root) {
+      const pointerTarget = pointerRef.current;
+      const keyboardRotation = keyboardRef.current;
       const targetRotY =
         (pointerTarget.x * 0.34 + keyboardRotation.y) * (isRtl ? -1 : 1);
       const targetRotX = -pointerTarget.y * 0.22 + keyboardRotation.x;
@@ -332,27 +335,58 @@ function HeroSceneContent({
 
 interface HeroStageCanvasProps {
   initialTier: Exclude<RenderTier, "static">;
-  pointerTarget: { x: number; y: number };
-  keyboardRotation: { x: number; y: number };
+  pointerRef: MutableRefObject<{ x: number; y: number }>;
+  keyboardRef: MutableRefObject<{ x: number; y: number }>;
   isRtl: boolean;
   active: boolean;
   onCanvasReady?: () => void;
+  onFallback?: () => void;
 }
 
 export default function HeroStageCanvas({
   initialTier,
-  pointerTarget,
-  keyboardRotation,
+  pointerRef,
+  keyboardRef,
   isRtl,
   active,
   onCanvasReady,
+  onFallback,
 }: HeroStageCanvasProps) {
   const [tier, setTier] = useState<Exclude<RenderTier, "static">>(initialTier);
   const dpr = getCappedDpr(tier);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onFallbackRef = useRef(onFallback);
+
+  useEffect(() => {
+    onFallbackRef.current = onFallback;
+  }, [onFallback]);
 
   useEffect(() => {
     onCanvasReady?.();
   }, [onCanvasReady]);
+
+  const handleContextLost = useCallback((event: Event) => {
+    event.preventDefault();
+    onFallbackRef.current?.();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const el = glCanvasRef.current;
+      if (el) {
+        el.removeEventListener("webglcontextlost", handleContextLost);
+      }
+    };
+  }, [handleContextLost]);
+
+  const glConfig = useMemo(
+    () => ({
+      antialias: initialTier === "high",
+      alpha: true,
+      powerPreference: "default" as const,
+    }),
+    [initialTier],
+  );
 
   return (
     <Canvas
@@ -360,13 +394,15 @@ export default function HeroStageCanvas({
       shadows={tier === "high"}
       frameloop={active ? "always" : "never"}
       camera={{ position: [0, 0.15, 4.6], fov: 42 }}
-      gl={{
-        antialias: tier === "high",
-        alpha: true,
-        powerPreference: "high-performance",
-      }}
+      gl={glConfig}
       onCreated={({ gl }) => {
         gl.toneMappingExposure = 1.05;
+        const dom = gl.domElement;
+        if (glCanvasRef.current && glCanvasRef.current !== dom) {
+          glCanvasRef.current.removeEventListener("webglcontextlost", handleContextLost);
+        }
+        glCanvasRef.current = dom;
+        dom.addEventListener("webglcontextlost", handleContextLost, false);
       }}
       className="h-full w-full"
     >
@@ -377,8 +413,8 @@ export default function HeroStageCanvas({
       />
       <HeroSceneContent
         tier={tier}
-        pointerTarget={pointerTarget}
-        keyboardRotation={keyboardRotation}
+        pointerRef={pointerRef}
+        keyboardRef={keyboardRef}
         isRtl={isRtl}
       />
     </Canvas>
