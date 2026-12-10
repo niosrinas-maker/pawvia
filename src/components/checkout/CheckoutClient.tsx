@@ -1,0 +1,758 @@
+"use client";
+
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import {
+  CheckCircle2,
+  CreditCard,
+  MapPin,
+  MessageCircle,
+  ShieldCheck,
+  Truck,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Link, useRouter } from "@/i18n/navigation";
+import { STORE_CONFIG, type AppLocale, type DeliveryOptionType } from "@/lib/config";
+import { cn } from "@/lib/cn";
+import { formatKWD, normalizeKuwaitPhoneInput } from "@/lib/format/currency";
+import { isValidKuwaitPhone, isValidPaciNumber, KUWAIT_GOVERNORATES } from "@/lib/kuwait";
+import { calculateOrderTotals } from "@/lib/pricing";
+import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
+import { useShopStore } from "@/store/shop";
+import type { PaymentMethod } from "@/types/db";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input, Select, Textarea } from "@/components/ui/FormFields";
+import { useToast } from "@/components/ui/Toast";
+
+interface CheckoutPrefill {
+  email?: string;
+  availableCreditKwd?: number;
+}
+
+const emptySubscribe = () => () => {};
+
+function useCanMakeApplePay(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => {
+      const win = window as Window & {
+        ApplePaySession?: { canMakePayments?: () => boolean };
+      };
+      return Boolean(win.ApplePaySession?.canMakePayments?.());
+    },
+    () => false,
+  );
+}
+
+export function CheckoutClient({
+  locale,
+  prefill,
+}: {
+  locale: AppLocale | string;
+  prefill?: CheckoutPrefill;
+}) {
+  const t = useTranslations("checkout");
+  const tCart = useTranslations("cart");
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const cart = useShopStore((s) => s.cart);
+  const appliedCoupon = useShopStore((s) => s.appliedCoupon);
+  const clearCart = useShopStore((s) => s.clearCart);
+  const applePaySupported = useCanMakeApplePay();
+
+  const isArabic = locale === "ar";
+  const availableCredit = prefill?.availableCreditKwd ?? 0;
+
+  // Step 1: Contact
+  const [customerName, setCustomerName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(prefill?.email ?? "");
+
+  // Step 2: Kuwait Address
+  const [governorateId, setGovernorateId] = useState(KUWAIT_GOVERNORATES[0]!.id);
+  const selectedGov =
+    KUWAIT_GOVERNORATES.find((g) => g.id === governorateId) ?? KUWAIT_GOVERNORATES[0]!;
+  const [areaId, setAreaId] = useState(selectedGov.areas[0]!.id);
+  const [block, setBlock] = useState("");
+  const [street, setStreet] = useState("");
+  const [avenue, setAvenue] = useState("");
+  const [houseBuilding, setHouseBuilding] = useState("");
+  const [floorFlat, setFloorFlat] = useState("");
+  const [paciNumber, setPaciNumber] = useState("");
+  const [mapLat, setMapLat] = useState<number | null>(null);
+  const [mapLng, setMapLng] = useState<number | null>(null);
+  const [mapLinkNote, setMapLinkNote] = useState("");
+
+  // Step 3: Delivery
+  const [deliveryType, setDeliveryType] = useState<DeliveryOptionType>("standard");
+  const [scheduledDate, setScheduledDate] = useState(() => {
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    return tomorrow.toISOString().slice(0, 10);
+  });
+  const [scheduledSlot, setScheduledSlot] = useState<string>(STORE_CONFIG.scheduledTimeSlots[0]);
+
+  // Step 4: Payment & Credit
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("knet");
+  const [useStoreCredit, setUseStoreCredit] = useState(false);
+
+  // Step 5: Review & Terms
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const pricing = useMemo(
+    () =>
+      calculateOrderTotals({
+        lines: cart.map((item) => ({
+          productId: item.productId,
+          unitPriceKwd: item.unitPriceKwd,
+          quantity: item.quantity,
+          bundleWith: item.bundleWith,
+          bundleDiscountPercent: item.bundleDiscountPercent,
+        })),
+        deliveryType,
+        coupon: appliedCoupon,
+        creditRequestedKwd: useStoreCredit ? availableCredit : 0,
+        availableCreditKwd: availableCredit,
+      }),
+    [cart, deliveryType, appliedCoupon, useStoreCredit, availableCredit],
+  );
+
+  const selectedArea =
+    selectedGov.areas.find((a) => a.id === areaId) ?? selectedGov.areas[0]!;
+
+  const handleGovernorateChange = (newGovId: string) => {
+    setGovernorateId(newGovId);
+    const gov = KUWAIT_GOVERNORATES.find((g) => g.id === newGovId);
+    if (gov?.areas[0]) {
+      setAreaId(gov.areas[0].id);
+    }
+  };
+
+  const handleCaptureLocation = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      toast(t("locationUnavailable"), "warning");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setMapLat(Number(pos.coords.latitude.toFixed(6)));
+        setMapLng(Number(pos.coords.longitude.toFixed(6)));
+        toast(t("locationCaptured"));
+      },
+      () => {
+        toast(t("locationUnavailable"), "warning");
+      },
+    );
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (cart.length === 0) {
+      setErrorMsg(t("emptyCartError"));
+      return;
+    }
+    if (!customerName.trim() || !isValidKuwaitPhone(phone)) {
+      setErrorMsg(t("phoneError"));
+      return;
+    }
+    if (!block.trim() || !street.trim() || !houseBuilding.trim()) {
+      setErrorMsg(t("addressError"));
+      return;
+    }
+    if (!isValidPaciNumber(paciNumber)) {
+      setErrorMsg(t("paciError"));
+      return;
+    }
+    if (!termsAccepted) {
+      setErrorMsg(t("termsError"));
+      return;
+    }
+
+    const lineItems = cart
+      .filter((i) => Boolean(i.variantId))
+      .map((i) => ({ variant_id: i.variantId!, qty: i.quantity }));
+
+    if (lineItems.length === 0) {
+      setErrorMsg(t("variantRequiredError"));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const govName = selectedGov.name_en;
+      const areaName = selectedArea.name_en;
+      const deliverySlotValue =
+        deliveryType === "scheduled" ? `${scheduledDate} ${scheduledSlot}` : null;
+
+      const orderRes = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: lineItems,
+          customer_name: customerName.trim(),
+          phone: normalizeKuwaitPhoneInput(phone),
+          email: email.trim(),
+          governorate: govName,
+          area: areaName,
+          block: block.trim(),
+          street: street.trim(),
+          avenue: avenue.trim(),
+          house_building: houseBuilding.trim(),
+          floor_flat: floorFlat.trim(),
+          paci_number: paciNumber.trim(),
+          map_lat: mapLat,
+          map_lng: mapLng,
+          delivery_type: deliveryType,
+          delivery_slot: deliverySlotValue ?? undefined,
+          payment_method: paymentMethod,
+          coupon_code: appliedCoupon?.code ?? null,
+          credit_used_kwd: pricing.creditUsedKwd,
+          notes: mapLinkNote.trim() || undefined,
+          locale: isArabic ? "ar" : "en",
+        }),
+      });
+
+      const orderData = (await orderRes.json()) as {
+        order?: { order_number: string; total_kwd: number };
+        error?: string;
+      };
+
+      if (!orderRes.ok || !orderData.order) {
+        setErrorMsg(orderData.error ?? t("submitFailed"));
+        toast(orderData.error ?? t("submitFailed"), "error");
+        return;
+      }
+
+      const orderNumber = orderData.order.order_number;
+      const cleanPhone = normalizeKuwaitPhoneInput(phone);
+
+      if (paymentMethod === "cod") {
+        clearCart();
+        router.push(
+          `/orders/${encodeURIComponent(orderNumber)}?phone=${encodeURIComponent(cleanPhone)}`,
+        );
+        return;
+      }
+
+      if (paymentMethod === "whatsapp") {
+        const waUrl = buildCartWhatsAppUrl(locale, {
+          items: cart.map((i) => ({
+            nameEn: i.nameEn,
+            nameAr: i.nameAr,
+            size: i.size,
+            colorName: i.colorName,
+            quantity: i.quantity,
+            unitPriceKwd: i.unitPriceKwd,
+          })),
+          pricing,
+          couponCode: appliedCoupon?.code ?? null,
+          orderNumber,
+          areaLabel: `${isArabic ? selectedGov.name_ar : selectedGov.name_en} - ${
+            isArabic ? selectedArea.name_ar : selectedArea.name_en
+          }`,
+        });
+        clearCart();
+        window.open(waUrl, "_blank", "noopener,noreferrer");
+        router.push(
+          `/orders/${encodeURIComponent(orderNumber)}?phone=${encodeURIComponent(cleanPhone)}`,
+        );
+        return;
+      }
+
+      // Online Gateway (knet | apple_pay | card)
+      const chargeRes = await fetch("/api/payments/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber,
+          phone: cleanPhone,
+          paymentMethod,
+          locale: isArabic ? "ar" : "en",
+        }),
+      });
+
+      const chargeData = (await chargeRes.json()) as {
+        redirectUrl?: string;
+        error?: string;
+      };
+
+      if (!chargeRes.ok || !chargeData.redirectUrl) {
+        setErrorMsg(chargeData.error ?? t("gatewayFailed"));
+        return;
+      }
+
+      window.location.assign(chargeData.redirectUrl);
+    } catch {
+      setErrorMsg(t("submitFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (cart.length === 0) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-12">
+        <EmptyState
+          title={tCart("emptyTitle")}
+          description={tCart("emptyBody")}
+          action={
+            <Link
+              href="/shop"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-chocolate px-6 text-sm font-bold text-cream"
+            >
+              {tCart("browseShop")}
+            </Link>
+          }
+        />
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mb-6 text-start">
+        <h1 className="font-display text-3xl font-bold text-chocolate sm:text-4xl">
+          {t("pageTitle")}
+        </h1>
+        <p className="mt-1 text-sm text-chocolate-soft">{t("pageSubtitle")}</p>
+      </div>
+
+      {/* Step Breadcrumb Bar */}
+      <ol className="mb-8 grid grid-cols-5 gap-2 rounded-[20px] border border-chocolate/10 bg-white p-3 text-center text-xs font-bold text-chocolate shadow-paw-soft">
+        {[
+          t("stepContact"),
+          t("stepAddress"),
+          t("stepDelivery"),
+          t("stepPayment"),
+          t("stepReview"),
+        ].map((stepLabel, idx) => (
+          <li key={stepLabel} className="flex flex-col items-center gap-1">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-peach text-[11px] font-bold text-blush-deep">
+              {idx + 1}
+            </span>
+            <span className="truncate max-w-full">{stepLabel}</span>
+          </li>
+        ))}
+      </ol>
+
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        {/* Left: Steps 1-4 */}
+        <div className="space-y-6 text-start lg:col-span-7">
+          {/* 1. Contact */}
+          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+            <h2 className="font-display text-xl font-bold text-chocolate">
+              1. {t("stepContact")}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                id="chk-name"
+                required
+                label={t("nameLabel")}
+                placeholder={t("namePlaceholder")}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+              />
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="chk-phone" className="text-sm font-semibold text-chocolate">
+                  {t("phoneLabel")}
+                </label>
+                <div dir="ltr" className="flex items-center overflow-hidden rounded-[14px] border border-chocolate/15 bg-white focus-within:border-blush-deep">
+                  <span className="bg-peach px-3.5 py-3 text-sm font-bold text-chocolate">
+                    +965
+                  </span>
+                  <input
+                    id="chk-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    maxLength={8}
+                    placeholder="55123456"
+                    value={phone}
+                    onChange={(e) => setPhone(normalizeKuwaitPhoneInput(e.target.value))}
+                    className="w-full px-3 py-3 text-sm text-chocolate focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <Input
+                  id="chk-email"
+                  type="email"
+                  label={t("emailLabel")}
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Kuwait Address */}
+          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-chocolate">
+                2. {t("stepAddress")}
+              </h2>
+              <Button variant="ghost" size="sm" onClick={handleCaptureLocation}>
+                <MapPin className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                <span>{mapLat ? t("locationReady") : t("sharePinButton")}</span>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Select
+                id="chk-gov"
+                label={t("governorateLabel")}
+                value={governorateId}
+                onChange={(e) => handleGovernorateChange(e.target.value)}
+              >
+                {KUWAIT_GOVERNORATES.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {isArabic ? g.name_ar : g.name_en}
+                  </option>
+                ))}
+              </Select>
+
+              <Select
+                id="chk-area"
+                label={t("areaLabel")}
+                value={areaId}
+                onChange={(e) => setAreaId(e.target.value)}
+              >
+                {selectedGov.areas.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {isArabic ? a.name_ar : a.name_en}
+                  </option>
+                ))}
+              </Select>
+
+              <Input
+                id="chk-block"
+                required
+                label={t("blockLabel")}
+                placeholder="4"
+                value={block}
+                onChange={(e) => setBlock(e.target.value)}
+              />
+              <Input
+                id="chk-street"
+                required
+                label={t("streetLabel")}
+                placeholder="12"
+                value={street}
+                onChange={(e) => setStreet(e.target.value)}
+              />
+              <Input
+                id="chk-avenue"
+                label={t("avenueLabel")}
+                placeholder="3"
+                value={avenue}
+                onChange={(e) => setAvenue(e.target.value)}
+              />
+              <Input
+                id="chk-house"
+                required
+                label={t("houseLabel")}
+                placeholder="18"
+                value={houseBuilding}
+                onChange={(e) => setHouseBuilding(e.target.value)}
+              />
+              <Input
+                id="chk-floor"
+                label={t("floorLabel")}
+                placeholder="Floor 2 / Apt 5"
+                value={floorFlat}
+                onChange={(e) => setFloorFlat(e.target.value)}
+              />
+              <Input
+                id="chk-paci"
+                inputMode="numeric"
+                maxLength={8}
+                label={t("paciLabel")}
+                placeholder="12345678"
+                value={paciNumber}
+                onChange={(e) => setPaciNumber(e.target.value.replace(/\D/g, "").slice(0, 8))}
+              />
+              <div className="sm:col-span-2">
+                <Textarea
+                  id="chk-notes"
+                  label={t("notesLabel")}
+                  placeholder={t("notesPlaceholder")}
+                  value={mapLinkNote}
+                  onChange={(e) => setMapLinkNote(e.target.value)}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Delivery */}
+          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+            <h2 className="font-display text-xl font-bold text-chocolate">
+              3. {t("stepDelivery")}
+            </h2>
+            <div className="space-y-2.5">
+              {(
+                [
+                  {
+                    id: "standard" as const,
+                    title: t("deliveryStandard"),
+                    desc: t("deliveryStandardDesc", {
+                      amount: formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale),
+                    }),
+                    fee:
+                      pricing.netMerchandiseKwd >= STORE_CONFIG.freeDeliveryThresholdKwd
+                        ? tCart("free")
+                        : formatKWD(STORE_CONFIG.standardDeliveryFeeKwd, locale),
+                  },
+                  {
+                    id: "express" as const,
+                    title: t("deliveryExpress"),
+                    desc: t("deliveryExpressDesc", {
+                      hour: STORE_CONFIG.expressCutoffHourKuwait,
+                    }),
+                    fee: formatKWD(STORE_CONFIG.expressDeliveryFeeKwd, locale),
+                  },
+                  {
+                    id: "scheduled" as const,
+                    title: t("deliveryScheduled"),
+                    desc: t("deliveryScheduledDesc"),
+                    fee:
+                      pricing.netMerchandiseKwd >= STORE_CONFIG.freeDeliveryThresholdKwd
+                        ? tCart("free")
+                        : formatKWD(STORE_CONFIG.standardDeliveryFeeKwd, locale),
+                  },
+                ] as const
+              ).map((opt) => (
+                <label
+                  key={opt.id}
+                  className={cn(
+                    "flex cursor-pointer items-start justify-between gap-3 rounded-[18px] border p-4 transition-colors",
+                    deliveryType === opt.id
+                      ? "border-chocolate bg-peach/65"
+                      : "border-chocolate/12 bg-cream/60 hover:bg-peach/30",
+                  )}
+                >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="radio"
+                      name="delivery_type"
+                      checked={deliveryType === opt.id}
+                      onChange={() => setDeliveryType(opt.id)}
+                      className="mt-1 h-4 w-4 accent-chocolate"
+                    />
+                    <div>
+                      <p className="font-display text-sm font-bold text-chocolate">
+                        {opt.title}
+                      </p>
+                      <p className="text-xs text-chocolate-soft">{opt.desc}</p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs font-bold text-chocolate">{opt.fee}</span>
+                </label>
+              ))}
+            </div>
+
+            {deliveryType === "scheduled" && (
+              <div className="grid grid-cols-1 gap-3 rounded-[18px] bg-peach/45 p-4 sm:grid-cols-2">
+                <Input
+                  id="chk-sched-date"
+                  type="date"
+                  label={t("scheduleDateLabel")}
+                  value={scheduledDate}
+                  onChange={(e) => setScheduledDate(e.target.value)}
+                />
+                <Select
+                  id="chk-sched-slot"
+                  label={t("scheduleSlotLabel")}
+                  value={scheduledSlot}
+                  onChange={(e) => setScheduledSlot(e.target.value)}
+                >
+                  {STORE_CONFIG.scheduledTimeSlots.map((slot) => (
+                    <option key={slot} value={slot}>
+                      {slot}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </section>
+
+          {/* 4. Payment */}
+          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+            <h2 className="font-display text-xl font-bold text-chocolate">
+              4. {t("stepPayment")}
+            </h2>
+
+            {availableCredit > 0 && (
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[16px] border border-blush/50 bg-peach/50 px-4 py-3 text-sm font-bold text-chocolate">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useStoreCredit}
+                    onChange={(e) => setUseStoreCredit(e.target.checked)}
+                    className="h-4 w-4 accent-chocolate"
+                  />
+                  <span>{t("useStoreCredit")}</span>
+                </span>
+                <span>{formatKWD(availableCredit, locale)}</span>
+              </label>
+            )}
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {(
+                [
+                  { id: "knet" as const, label: t("payKnet"), badge: "Kuwait" },
+                  ...(applePaySupported
+                    ? [{ id: "apple_pay" as const, label: t("payApplePay"), badge: "Express" }]
+                    : []),
+                  { id: "card" as const, label: t("payCard"), badge: "Visa / MC" },
+                  { id: "cod" as const, label: t("payCod"), badge: "Door" },
+                  { id: "whatsapp" as const, label: t("payWhatsApp"), badge: "Chat" },
+                ] as const
+              ).map((pm) => (
+                <label
+                  key={pm.id}
+                  className={cn(
+                    "flex cursor-pointer items-center justify-between gap-2 rounded-[16px] border p-3.5 text-sm font-bold transition-colors",
+                    paymentMethod === pm.id
+                      ? "border-chocolate bg-peach/70 text-chocolate"
+                      : "border-chocolate/12 bg-cream/60 text-chocolate hover:bg-peach/30",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <input
+                      type="radio"
+                      name="payment_method"
+                      checked={paymentMethod === pm.id}
+                      onChange={() => setPaymentMethod(pm.id)}
+                      className="h-4 w-4 accent-chocolate"
+                    />
+                    <CreditCard className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                    <span>{pm.label}</span>
+                  </span>
+                  <Badge variant="neutral">{pm.badge}</Badge>
+                </label>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {/* Right: Step 5 Review & Place Order */}
+        <aside className="lg:sticky lg:top-24 lg:col-span-5">
+          <div className="space-y-5 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-card text-start">
+            <h2 className="font-display text-xl font-bold text-chocolate">
+              5. {t("stepReview")}
+            </h2>
+
+            <div className="max-h-64 divide-y divide-chocolate/8 overflow-y-auto">
+              {cart.map((item) => {
+                const name = isArabic ? item.nameAr : item.nameEn;
+                return (
+                  <div
+                    key={`${item.productId}-${item.variantId ?? "base"}`}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs sm:text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-chocolate">{name}</p>
+                      <p className="text-xs text-chocolate-soft">
+                        {[item.size, item.colorName].filter(Boolean).join(" · ")} × {item.quantity}
+                      </p>
+                    </div>
+                    <span className="font-bold text-chocolate">
+                      {formatKWD(item.unitPriceKwd * item.quantity, locale)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2 border-t border-chocolate/10 pt-3 text-sm">
+              <div className="flex justify-between text-chocolate-soft">
+                <span>{tCart("subtotal")}</span>
+                <span>{formatKWD(pricing.subtotalKwd, locale)}</span>
+              </div>
+              {pricing.bundleDiscountKwd > 0 && (
+                <div className="flex justify-between font-semibold text-blush-deep">
+                  <span>{tCart("bundleSavings")}</span>
+                  <span>-{formatKWD(pricing.bundleDiscountKwd, locale)}</span>
+                </div>
+              )}
+              {pricing.couponDiscountKwd > 0 && (
+                <div className="flex justify-between font-semibold text-success">
+                  <span>
+                    {tCart("couponSavings")} ({appliedCoupon?.code})
+                  </span>
+                  <span>-{formatKWD(pricing.couponDiscountKwd, locale)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-chocolate-soft">
+                <span className="inline-flex items-center gap-1">
+                  <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tCart("deliveryEstimate")}</span>
+                </span>
+                <span>
+                  {pricing.deliveryFeeKwd === 0
+                    ? tCart("free")
+                    : formatKWD(pricing.deliveryFeeKwd, locale)}
+                </span>
+              </div>
+              {pricing.creditUsedKwd > 0 && (
+                <div className="flex justify-between font-semibold text-success">
+                  <span>{t("creditApplied")}</span>
+                  <span>-{formatKWD(pricing.creditUsedKwd, locale)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-chocolate/10 pt-2.5 font-display text-xl font-bold text-chocolate">
+                <span>{tCart("total")}</span>
+                <span>{formatKWD(pricing.totalKwd, locale)}</span>
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-chocolate-soft">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-chocolate"
+              />
+              <span>{t("termsLabel")}</span>
+            </label>
+
+            {errorMsg && (
+              <p className="rounded-[12px] bg-danger/10 px-3.5 py-2.5 text-xs font-semibold text-danger">
+                {errorMsg}
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={submitting}
+              disabled={submitting}
+              className="w-full"
+            >
+              {paymentMethod === "whatsapp" ? (
+                <MessageCircle className="h-4.5 w-4.5" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-4.5 w-4.5" aria-hidden="true" />
+              )}
+              <span>{t("placeOrderButton")}</span>
+            </Button>
+
+            <p className="flex items-center justify-center gap-1.5 text-[11px] text-chocolate-soft">
+              <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              <span>{t("secureNote")}</span>
+            </p>
+          </div>
+        </aside>
+      </form>
+    </main>
+  );
+}

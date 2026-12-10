@@ -1,0 +1,431 @@
+export type ProductCategory =
+  | "clothing"
+  | "collars_leashes"
+  | "toys"
+  | "bowls_feeders"
+  | "beds_grooming"
+  | "accessories";
+
+export type PetType = "dog" | "cat" | "bird" | "small_pet";
+
+export type ProductSize = "XS" | "S" | "M" | "L" | "XL";
+
+export type AnimationPreset =
+  | "levitation"
+  | "turntable"
+  | "tilt_parallax"
+  | "flip_reveal"
+  | "sparkle_aura"
+  | "glb_viewer";
+
+export type AnimationSpeed = "slow" | "medium" | "fast";
+
+export type StageTheme = "warm_cream" | "soft_pink" | "minimal_white";
+
+export type ImageCrop = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+
+export type ImageEntry =
+  | string
+  | {
+      url: string;
+      crop?: ImageCrop;
+    };
+
+export type ProductImages = {
+  main: ImageEntry;
+  front?: ImageEntry;
+  side?: ImageEntry;
+  back?: ImageEntry;
+  lifestyle?: ImageEntry[];
+};
+
+export type ProductAnimationConfig = {
+  version: 1;
+  preset: AnimationPreset;
+  speed: AnimationSpeed;
+  autoPlay: boolean;
+  stage: StageTheme;
+  intensity: number;
+};
+
+export type ProductRow = {
+  id: string;
+  slug: string;
+  name_en: string;
+  name_ar: string;
+  description_en: string;
+  description_ar: string;
+  category: ProductCategory;
+  pet_types: PetType[];
+  price_kwd: number;
+  sale_price_kwd: number | null;
+  sku: string;
+  images: ProductImages;
+  model_3d_url: string | null;
+  animation_config: ProductAnimationConfig;
+  tags: string[];
+  bundle_with: string[];
+  bundle_discount_percent: number;
+  is_new: boolean;
+  is_best_seller: boolean;
+  is_featured: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProductVariantRow = {
+  id: string;
+  product_id: string;
+  size: ProductSize;
+  color_name: string;
+  color_hex: string;
+  stock_qty: number;
+  sku: string;
+  low_stock_threshold: number;
+};
+
+export type ProductWithVariants = ProductRow & {
+  product_variants: ProductVariantRow[];
+};
+
+export type PaymentMethod = "knet" | "apple_pay" | "card" | "cod" | "whatsapp";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
+export type OrderStatus = "pending" | "packed" | "out_for_delivery" | "delivered" | "cancelled";
+
+export type OrderLineSnapshot = {
+  product_id: string;
+  variant_id: string | null;
+  slug: string;
+  name_en: string;
+  name_ar: string;
+  size: ProductSize | null;
+  color_name: string | null;
+  unit_price_kwd: number;
+  quantity: number;
+  line_total_kwd: number;
+  image_url: string;
+};
+
+export type OrderRow = {
+  id: string;
+  order_number: string;
+  user_id: string | null;
+  customer_name: string;
+  phone: string;
+  email: string | null;
+  governorate: string;
+  area: string;
+  block: string;
+  street: string;
+  avenue: string | null;
+  house_building: string;
+  floor_flat: string | null;
+  paci_number: string | null;
+  map_lat: number | null;
+  map_lng: number | null;
+  delivery_type: string;
+  delivery_slot: string | null;
+  payment_method: PaymentMethod;
+  payment_status: PaymentStatus;
+  status: OrderStatus;
+  items: OrderLineSnapshot[];
+  subtotal_kwd: number;
+  discount_kwd: number;
+  delivery_fee_kwd: number;
+  credit_used_kwd: number;
+  total_kwd: number;
+  coupon_code: string | null;
+  notes: string | null;
+  gateway_ref: string | null;
+  created_at: string;
+};
+
+export type PetProfileRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  species: PetType;
+  breed: string | null;
+  birthday: string | null;
+  weight_kg: number | null;
+  chest_cm: number | null;
+  back_length_cm: number | null;
+  neck_cm: number | null;
+  recommended_size: ProductSize | null;
+  photo_url: string | null;
+  created_at: string;
+};
+
+export type CouponRow = {
+  id: string;
+  code: string;
+  type: "percent" | "fixed";
+  value: number;
+  min_order_kwd: number;
+  max_uses: number | null;
+  uses_count: number;
+  per_customer_limit: number | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  is_active: boolean;
+};
+
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
+export type ReviewRow = {
+  id: string;
+  product_id: string;
+  user_id: string;
+  author_name: string;
+  rating: number;
+  title: string;
+  body: string;
+  pet_name: string | null;
+  pet_photo_urls: string[];
+  is_verified_purchase: boolean;
+  status: ReviewStatus;
+  created_at: string;
+};
+
+export type BannerPlacement = "announcement" | "hero_strip" | "campaign";
+
+export type BannerRow = {
+  id: string;
+  title_en: string;
+  title_ar: string;
+  subtitle_en: string;
+  subtitle_ar: string;
+  image_url: string | null;
+  cta_href: string;
+  placement: BannerPlacement;
+  starts_at: string | null;
+  ends_at: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminLowStockRow = {
+  variant_id: string;
+  product_id: string;
+  product_slug: string;
+  product_name_en: string;
+  product_sku: string;
+  variant_sku: string;
+  size: ProductSize;
+  color_name: string;
+  color_hex: string;
+  stock_qty: number;
+  low_stock_threshold: number;
+};
+
+export type AdminCustomerPetSummary = {
+  id: string;
+  name: string;
+  species: PetType;
+  recommended_size: ProductSize | null;
+};
+
+export type AdminCustomerSummaryRow = {
+  customer_key: string;
+  user_id: string | null;
+  customer_name: string;
+  phone: string;
+  email: string | null;
+  order_count: number;
+  total_spent_kwd: number;
+  last_order_at: string;
+  pets: AdminCustomerPetSummary[];
+};
+
+export type StoreCreditLedgerRow = {
+  id: string;
+  user_id: string;
+  amount_kwd: number;
+  reason: string;
+  reference_id: string | null;
+  created_at: string;
+};
+
+export type ReferralRow = {
+  id: string;
+  referrer_user_id: string;
+  referred_user_id: string | null;
+  referral_code: string;
+  status: "code_owner" | "pending" | "rewarded";
+  reward_kwd: number;
+  created_at: string;
+  rewarded_at: string | null;
+};
+
+export type CareArticleRow = {
+  id: string;
+  slug: string;
+  title_en: string;
+  title_ar: string;
+  excerpt_en: string;
+  excerpt_ar: string;
+  body_en: string;
+  body_ar: string;
+  cover_url: string | null;
+  tags: string[];
+  published: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Database = {
+  public: {
+    Tables: {
+      products: {
+        Row: ProductRow;
+        Insert: Omit<ProductRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<ProductRow, "id">>;
+        Relationships: [];
+      };
+      product_variants: {
+        Row: ProductVariantRow;
+        Insert: Omit<ProductVariantRow, "id"> & { id?: string };
+        Update: Partial<Omit<ProductVariantRow, "id">>;
+        Relationships: [];
+      };
+      orders: {
+        Row: OrderRow;
+        Insert: Omit<OrderRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<OrderRow, "id">>;
+        Relationships: [];
+      };
+      pet_profiles: {
+        Row: PetProfileRow;
+        Insert: Omit<PetProfileRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<PetProfileRow, "id">>;
+        Relationships: [];
+      };
+      coupons: {
+        Row: CouponRow;
+        Insert: Omit<CouponRow, "id" | "uses_count"> & {
+          id?: string;
+          uses_count?: number;
+        };
+        Update: Partial<Omit<CouponRow, "id">>;
+        Relationships: [];
+      };
+      reviews: {
+        Row: ReviewRow;
+        Insert: Omit<ReviewRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<ReviewRow, "id">>;
+        Relationships: [];
+      };
+      banners: {
+        Row: BannerRow;
+        Insert: Omit<BannerRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<BannerRow, "id">>;
+        Relationships: [];
+      };
+      store_credit_ledger: {
+        Row: StoreCreditLedgerRow;
+        Insert: Omit<StoreCreditLedgerRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<StoreCreditLedgerRow, "id">>;
+        Relationships: [];
+      };
+      referrals: {
+        Row: ReferralRow;
+        Insert: Omit<ReferralRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<ReferralRow, "id">>;
+        Relationships: [];
+      };
+      care_articles: {
+        Row: CareArticleRow;
+        Insert: Omit<CareArticleRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<CareArticleRow, "id">>;
+        Relationships: [];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      admin_low_stock: {
+        Args: Record<string, never>;
+        Returns: AdminLowStockRow[];
+      };
+      admin_customer_summary: {
+        Args: Record<string, never>;
+        Returns: AdminCustomerSummaryRow[];
+      };
+      admin_generate_birthday_coupons: {
+        Args: Record<string, never>;
+        Returns: { count: number; codes: string[] };
+      };
+      validate_coupon: {
+        Args: { p_code: string; p_subtotal: number; p_phone?: string | null };
+        Returns: Record<string, unknown>;
+      };
+      create_order: {
+        Args: { payload: Record<string, unknown> };
+        Returns: Record<string, unknown>;
+      };
+      my_orders: {
+        Args: Record<string, never>;
+        Returns: OrderRow[];
+      };
+      get_order_public: {
+        Args: { p_order_number: string; p_phone: string };
+        Returns: OrderRow | null;
+      };
+      submit_review: {
+        Args: { payload: Record<string, unknown> };
+        Returns: Record<string, unknown>;
+      };
+      get_or_create_referral_code: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      claim_referral_code: {
+        Args: { p_code: string };
+        Returns: boolean;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};

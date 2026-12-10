@@ -1,0 +1,126 @@
+# Pawvia — Happy Pets ♥ Happier You
+
+Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwait, built with Next.js App Router, TypeScript (strict), Tailwind CSS, Supabase, `next-intl`, Framer Motion, and React Three Fiber.
+
+## 1. Prerequisites
+
+- Node.js 20+ (LTS) and `npm`
+- A Supabase project
+
+## 2. Environment Setup
+
+1. Copy `.env.example` to `.env.local`:
+   ```bash
+   cp .env.example .env.local
+   ```
+2. Fill in the required public variables in `.env.local`:
+   - `NEXT_PUBLIC_SUPABASE_URL` — your Supabase project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — your Supabase anon/public key
+   - `NEXT_PUBLIC_WHATSAPP_NUMBER` — digits only with country code (e.g. `965XXXXXXXX`)
+   - `NEXT_PUBLIC_SITE_URL` — optional (defaults to `http://localhost:3000`)
+
+> **Security note:** `.env.local` is git-ignored. Never prefix server secrets (`SUPABASE_SERVICE_ROLE_KEY`, payment keys) with `NEXT_PUBLIC_`.
+
+## 3. Supabase Database Migrations, Admin Role & Realtime
+
+1. Open your Supabase Dashboard → **SQL Editor**.
+2. Paste and run the migrations in order (all idempotent):
+   - [`supabase/migrations/0001_pawvia_core.sql`](./supabase/migrations/0001_pawvia_core.sql) — core tables, RLS policies, storage buckets (`product-images`, `models-3d`), `is_admin()`, and `PAWVIAVIP` coupon.
+   - [`supabase/migrations/0002_seed_demo.sql`](./supabase/migrations/0002_seed_demo.sql) — optional 12 `demo`-tagged products and `XS`–`XL` variants.
+   - [`supabase/migrations/0003_admin_support.sql`](./supabase/migrations/0003_admin_support.sql) — `banners` table + RLS, and admin-only `SECURITY DEFINER` RPCs (`admin_low_stock()`, `admin_customer_summary()`).
+   - [`supabase/migrations/0004_commerce.sql`](./supabase/migrations/0004_commerce.sql) — `store_credit_ledger`, `create_order` RPC, `validate_coupon` RPC, `my_orders` RPC, and `get_order_public` RPC.
+   - [`supabase/migrations/0005_growth.sql`](./supabase/migrations/0005_growth.sql) — pet photo storage policy, `submit_review` RPC, `referrals` + delivered-order credit trigger, `admin_generate_birthday_coupons` RPC, and `care_articles` table + 3 seeded bilingual guides.
+   - [`supabase/migrations/0006_grants_and_hardening.sql`](./supabase/migrations/0006_grants_and_hardening.sql) — baseline `public` schema, table, and sequence grants for `anon` and `authenticated` (with RLS remaining the strict row-level boundary).
+3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
+   ```sql
+   UPDATE auth.users
+   SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"role": "admin"}'::jsonb
+   WHERE email = 'owner@example.com';
+   ```
+   The user must sign out and sign back in at `/admin/login` so the refreshed JWT contains `app_metadata.role = 'admin'`.
+4. **Enable Supabase Realtime for Orders**:
+   - In Supabase Dashboard → **Database → Publications** (or **Table Editor → orders → Realtime**), toggle **Realtime** ON for `public.orders` so `/admin/orders` receives live toast notifications for new orders.
+5. **Supabase Storage Buckets (`product-images` & `models-3d`)**:
+   - Migration `0001_pawvia_core.sql` + `0005_growth.sql` creates public read policies and restricts writes: admins can upload to `products/{id}/`, `banners/`, and `models-3d/{id}/`; signed-in customers can upload only images under `reviews/{uid}/` and `pets/{uid}/` (max 5 MB compressed WebP for images, 15 MB for `.glb`/`.gltf` models).
+6. **Scheduled Birthday Coupons (Optional Cron Stub)**:
+   - Admin can click **Generate Birthday Coupons** in `/admin/coupons` anytime, or schedule a monthly Supabase `pg_cron` job on the 1st of each month calling `SELECT public.admin_generate_birthday_coupons();` (or an Edge Function calling the RPC with an admin service session).
+
+## 4. Going Live with Payments (KNET / Apple Pay / Cards)
+
+The payment layer (`src/lib/payments/`) defaults to `PAYMENT_PROVIDER=mock` so checkout, success, and failure recovery can be tested safely before obtaining live merchant credentials.
+
+To go live with **Tap Payments** or **MyFatoorah**:
+1. Obtain merchant API credentials and configure the following server-only environment variables (never prefix with `NEXT_PUBLIC_`):
+   - `PAYMENT_PROVIDER=tap` (or `myfatoorah`)
+   - `TAP_SECRET_KEY=...` (or `MYFATOORAH_API_KEY=...`)
+   - `PAYMENT_WEBHOOK_SECRET=...`
+   - `SUPABASE_SERVICE_ROLE_KEY=...` (used strictly inside `src/app/api/payments/webhook/route.ts` to update `orders.payment_status` idempotently)
+2. Register your webhook endpoint URL in your gateway dashboard:
+   - `https://<your-domain>/api/payments/webhook`
+3. **Apple Pay Domain Verification**:
+   - In Tap / MyFatoorah merchant settings, register your production domain and place the gateway's `apple-developer-merchantid-domain-association` verification file under `public/.well-known/`.
+4. **Transactional Email Service**:
+   - `src/lib/email/index.ts` defines `TransactionalEmailService` (`NoopTransactionalEmailService` placeholder). Wire Resend/Postmark/SES there when ready to send order confirmation emails.
+
+## 5. Adding Products, 3D Presets & Replacing Demo Data
+
+### Adding Products & Choosing 3D Animation Presets (`/admin/products`)
+1. Sign in at `/admin/login` with an `admin` account and navigate to **Products → Add Product**.
+2. Fill bilingual EN/AR titles, descriptions, category, pet types, KWD pricing (`3` decimals), and variants (`XS`–`XL` + color swatches).
+3. Upload studio flat-lays (`Main`, `Front`, `Side`, `Back`) and on-pet lifestyle photos (client-compressed WebP), or use **Crop** (`{x, y, w, h}`) to slice a single collage into separate angle views.
+4. In the **3D Animation Studio** panel, select one of the six presets with live phone/desktop preview:
+   - `levitation` — best for single studio shots / placeholders (gentle float + contact shadow).
+   - `turntable` — best when you have `Front` + `Side` + `Back` angles (drag/arrow-key spin).
+   - `tilt_parallax` — interactive cursor/gyro tilt with specular sheen (great for coats & apparel).
+   - `flip_reveal` — studio-to-on-pet flip card (requires a studio photo + lifestyle photo).
+   - `sparkle_aura` — floating particle aura (great for collars, tags, and gift items).
+   - `glb_viewer` — full R3F orbit viewer (requires uploading a `.glb` / `.gltf` model).
+
+### Replacing Demo Data
+- Demo items in Supabase carry the `"demo"` tag from `0002_seed_demo.sql`. Once your real products are active in `/admin/products`, deactivate or delete the demo rows (`DELETE FROM public.products WHERE 'demo' = ANY(tags);`) and deactivate/replace demo images under `public/demo/`.
+- Note: `src/lib/demo-data.ts` serves as a development/fallback fixture when Supabase `products` has zero rows or env vars are missing; once live products exist in Supabase, real rows automatically take over.
+
+## 6. Placeholders to Replace Checklist
+
+Before announcing launch, verify and replace all placeholder values:
+- [ ] **Product Prices & Demo Catalog**: Replace `"demo"` catalog prices (`0002_seed_demo.sql`, `src/lib/demo-data.ts`) and add real SKU inventory in `/admin/products`.
+- [ ] **Delivery Fees & Cutoffs**: Update `standardDeliveryFeeKwd`, `freeDeliveryThresholdKwd`, `expressDeliveryFeeKwd`, and `expressCutoffHourKuwait` in [`src/lib/config.ts`](./src/lib/config.ts) and [`supabase/migrations/0004_commerce.sql`](./supabase/migrations/0004_commerce.sql).
+- [ ] **Smart Size Guide Tables**: Replace placeholder dog/cat measurements in [`src/lib/size-guide/index.ts`](./src/lib/size-guide/index.ts) with supplier garment specs.
+- [ ] **Arabic Copy Review**: Native-speaker review of Modern Standard Arabic strings (`src/messages/ar.json`), seeded demo products, and Care Corner articles (`0005_growth.sql`).
+- [ ] **Coupons & Rewards**: Review or adjust `PAWVIAVIP` (`10%`), minimum order rules, and `referralRewardKwd` (`1.000 KWD`) in `/admin/coupons` and [`src/lib/config.ts`](./src/lib/config.ts).
+- [ ] **WhatsApp Number**: Set production `NEXT_PUBLIC_WHATSAPP_NUMBER` (digits only, e.g., `965XXXXXXXX`) in deployment env vars.
+- [ ] **Kuwait Governorates & Areas**: Review coverage list in [`src/lib/kuwait.ts`](./src/lib/kuwait.ts).
+
+## 7. Deployment Notes (Vercel)
+
+1. Push the repository to GitHub/GitLab and import it in **Vercel** (Framework Preset: Next.js).
+2. In **Vercel Project Settings → Environment Variables**, configure:
+   - Public (`Production` + `Preview`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_WHATSAPP_NUMBER`, `NEXT_PUBLIC_SITE_URL` (e.g., `https://pawvia.kw`).
+   - Server-only (`Production` only if keeping previews mocked): `PAYMENT_PROVIDER`, `TAP_SECRET_KEY` / `MYFATOORAH_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`.
+3. Add your production domain to **Supabase Authentication → URL Configuration** (`Site URL` + `Redirect URLs`) so magic links and account auth redirect cleanly.
+4. Register `https://<your-domain>/api/payments/webhook` in Tap / MyFatoorah and complete Apple Pay domain verification under `public/.well-known/`.
+
+## 8. Install, Run & Verification Scripts
+
+```bash
+npm install
+npm run dev
+```
+
+Open:
+- English storefront: [http://localhost:3000/en](http://localhost:3000/en)
+- Arabic RTL storefront: [http://localhost:3000/ar](http://localhost:3000/ar)
+- Cart & Checkout: [http://localhost:3000/en/cart](http://localhost:3000/en/cart), [http://localhost:3000/en/checkout](http://localhost:3000/en/checkout)
+- Care Corner & VIP: [http://localhost:3000/en/care-corner](http://localhost:3000/en/care-corner), [http://localhost:3000/en/vip](http://localhost:3000/en/vip)
+- Admin Console: [http://localhost:3000/admin](http://localhost:3000/admin)
+
+Verification commands (`npm run test` runs both Vitest unit tests and the Playwright E2E smoke suite):
+
+```bash
+npm run typecheck
+npm run lint
+npm run test
+npm run test:unit
+npm run test:e2e
+npm run build
+```

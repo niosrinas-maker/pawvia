@@ -1,0 +1,9 @@
+.next
+node_modules
+out
+build
+coverage
+public
+_assets
+supabase
+.env*

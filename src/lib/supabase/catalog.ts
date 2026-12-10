@@ -1,0 +1,270 @@
+import { DEMO_PRODUCTS } from "@/lib/demo-data";
+import { createPublicServerClient } from "@/lib/supabase/server";
+import type { PetType, ProductCategory, ProductSize, ProductWithVariants } from "@/types/db";
+
+export type CatalogSort = "featured" | "newest" | "price_asc" | "price_desc" | "best_sellers";
+
+export interface CatalogFilters {
+  category?: ProductCategory;
+  pet?: PetType;
+  size?: ProductSize;
+  color?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  onlyNew?: boolean;
+  onlyBestSeller?: boolean;
+  onlySale?: boolean;
+  q?: string;
+  sort?: CatalogSort;
+  page?: number;
+  limit?: number;
+}
+
+export interface CatalogQueryResult {
+  products: ProductWithVariants[];
+  totalCount: number;
+  hasMore: boolean;
+  availableColors: Array<{ name: string; hex: string }>;
+  source: "supabase" | "demo";
+}
+
+export const PET_SLUG_TO_TYPE: Record<string, PetType> = {
+  dogs: "dog",
+  cats: "cat",
+  birds: "bird",
+  "small-pets": "small_pet",
+};
+
+export const VALID_CATEGORIES: ProductCategory[] = [
+  "clothing",
+  "collars_leashes",
+  "toys",
+  "bowls_feeders",
+  "beds_grooming",
+  "accessories",
+];
+
+function effectivePrice(p: ProductWithVariants): number {
+  return typeof p.sale_price_kwd === "number" && p.sale_price_kwd < p.price_kwd
+    ? p.sale_price_kwd
+    : p.price_kwd;
+}
+
+function collectColors(products: ProductWithVariants[]): Array<{ name: string; hex: string }> {
+  const map = new Map<string, { name: string; hex: string }>();
+  for (const product of products) {
+    for (const v of product.product_variants ?? []) {
+      if (!map.has(v.color_hex.toLowerCase())) {
+        map.set(v.color_hex.toLowerCase(), { name: v.color_name, hex: v.color_hex });
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+export function applyCatalogFiltersInMemory(
+  allProducts: ProductWithVariants[],
+  filters: CatalogFilters,
+): CatalogQueryResult {
+  const page = Math.max(1, filters.page ?? 1);
+  const limit = Math.max(1, Math.min(24, filters.limit ?? 8));
+  const query = filters.q?.trim().toLowerCase() ?? "";
+
+  let filtered = allProducts.filter((p) => p.is_active);
+
+  if (filters.category) {
+    filtered = filtered.filter((p) => p.category === filters.category);
+  }
+  if (filters.pet) {
+    const pet = filters.pet;
+    filtered = filtered.filter((p) => p.pet_types.includes(pet));
+  }
+  if (filters.size) {
+    const targetSize = filters.size;
+    filtered = filtered.filter((p) =>
+      p.product_variants.some((v) => v.size === targetSize && v.stock_qty > 0),
+    );
+  }
+  if (filters.color) {
+    const targetColor = filters.color.toLowerCase();
+    filtered = filtered.filter((p) =>
+      p.product_variants.some((v) => v.color_hex.toLowerCase() === targetColor),
+    );
+  }
+  if (typeof filters.minPrice === "number") {
+    const minP = filters.minPrice;
+    filtered = filtered.filter((p) => effectivePrice(p) >= minP);
+  }
+  if (typeof filters.maxPrice === "number") {
+    const maxP = filters.maxPrice;
+    filtered = filtered.filter((p) => effectivePrice(p) <= maxP);
+  }
+  if (filters.onlyNew) {
+    filtered = filtered.filter((p) => p.is_new);
+  }
+  if (filters.onlyBestSeller) {
+    filtered = filtered.filter((p) => p.is_best_seller);
+  }
+  if (filters.onlySale) {
+    filtered = filtered.filter(
+      (p) => typeof p.sale_price_kwd === "number" && p.sale_price_kwd < p.price_kwd,
+    );
+  }
+  if (query) {
+    filtered = filtered.filter(
+      (p) =>
+        p.name_en.toLowerCase().includes(query) ||
+        p.name_ar.toLowerCase().includes(query) ||
+        p.description_en.toLowerCase().includes(query) ||
+        p.description_ar.toLowerCase().includes(query) ||
+        p.tags.some((tag) => tag.toLowerCase().includes(query)),
+    );
+  }
+
+  const sort = filters.sort ?? "featured";
+  const sorted = [...filtered].sort((a, b) => {
+    switch (sort) {
+      case "newest":
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      case "price_asc":
+        return effectivePrice(a) - effectivePrice(b);
+      case "price_desc":
+        return effectivePrice(b) - effectivePrice(a);
+      case "best_sellers":
+        return Number(b.is_best_seller) - Number(a.is_best_seller);
+      case "featured":
+      default:
+        return Number(b.is_featured) - Number(a.is_featured);
+    }
+  });
+
+  const start = (page - 1) * limit;
+  const paged = sorted.slice(start, start + limit);
+
+  return {
+    products: paged,
+    totalCount: sorted.length,
+    hasMore: start + paged.length < sorted.length,
+    availableColors: collectColors(allProducts),
+    source: "demo",
+  };
+}
+
+export async function queryCatalogProducts(
+  filters: CatalogFilters,
+): Promise<CatalogQueryResult> {
+  const supabase = createPublicServerClient();
+  if (!supabase) {
+    return applyCatalogFiltersInMemory(DEMO_PRODUCTS, filters);
+  }
+
+  try {
+    let queryBuilder = supabase
+      .from("products")
+      .select("*, product_variants(*)")
+      .eq("is_active", true);
+
+    if (filters.category) {
+      queryBuilder = queryBuilder.eq("category", filters.category);
+    }
+    if (filters.pet) {
+      queryBuilder = queryBuilder.contains("pet_types", [filters.pet]);
+    }
+    if (filters.onlyNew) {
+      queryBuilder = queryBuilder.eq("is_new", true);
+    }
+    if (filters.onlyBestSeller) {
+      queryBuilder = queryBuilder.eq("is_best_seller", true);
+    }
+    if (filters.onlySale) {
+      queryBuilder = queryBuilder.not("sale_price_kwd", "is", null);
+    }
+
+    const { data, error } = await queryBuilder.order("created_at", { ascending: false });
+
+    if (error || !data || data.length === 0) {
+      // Fallback to demo catalog when database has no products yet
+      const fallback = applyCatalogFiltersInMemory(DEMO_PRODUCTS, filters);
+      return fallback;
+    }
+
+    const rows = data as unknown as ProductWithVariants[];
+    const result = applyCatalogFiltersInMemory(rows, filters);
+    return {
+      ...result,
+      source: "supabase",
+    };
+  } catch {
+    return applyCatalogFiltersInMemory(DEMO_PRODUCTS, filters);
+  }
+}
+
+export async function getProductBySlug(
+  slug: string,
+): Promise<{
+  product: ProductWithVariants | null;
+  bundlePartners: ProductWithVariants[];
+  relatedProducts: ProductWithVariants[];
+  source: "supabase" | "demo";
+}> {
+  const supabase = createPublicServerClient();
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from("products")
+        .select("*, product_variants(*)")
+        .eq("slug", slug)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (!error && data) {
+        const product = data as unknown as ProductWithVariants;
+        const bundleIds = product.bundle_with ?? [];
+
+        const [bundleRes, relatedRes] = await Promise.all([
+          bundleIds.length > 0
+            ? supabase
+                .from("products")
+                .select("*, product_variants(*)")
+                .in("id", bundleIds)
+                .eq("is_active", true)
+            : Promise.resolve({ data: [] as unknown[] }),
+          supabase
+            .from("products")
+            .select("*, product_variants(*)")
+            .eq("is_active", true)
+            .eq("category", product.category)
+            .neq("id", product.id)
+            .limit(4),
+        ]);
+
+        return {
+          product,
+          bundlePartners: (bundleRes.data ?? []) as unknown as ProductWithVariants[],
+          relatedProducts: (relatedRes.data ?? []) as unknown as ProductWithVariants[],
+          source: "supabase",
+        };
+      }
+    } catch {
+      // Fall through to demo catalog
+    }
+  }
+
+  const product = DEMO_PRODUCTS.find((p) => p.slug === slug && p.is_active) ?? null;
+  if (!product) {
+    return { product: null, bundlePartners: [], relatedProducts: [], source: "demo" };
+  }
+
+  const bundlePartners = DEMO_PRODUCTS.filter((p) => product.bundle_with.includes(p.id));
+  const relatedProducts = DEMO_PRODUCTS.filter(
+    (p) => p.id !== product.id && (p.category === product.category || p.is_featured),
+  ).slice(0, 4);
+
+  return {
+    product,
+    bundlePartners,
+    relatedProducts,
+    source: "demo",
+  };
+}

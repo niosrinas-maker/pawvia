@@ -1,0 +1,345 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { Heart, ShoppingBag } from "lucide-react";
+import { Link } from "@/i18n/navigation";
+import type { AppLocale } from "@/lib/config";
+import { cn } from "@/lib/cn";
+import { resolveImageUrl } from "@/lib/images";
+import { useShopStore } from "@/store/shop";
+import type { ProductSize, ProductVariantRow, ProductWithVariants } from "@/types/db";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
+import { BottomSheet } from "@/components/ui/Overlay";
+import { Price } from "@/components/ui/Price";
+import { ProductPlaceholder } from "@/components/ui/ProductPlaceholder";
+import { RatingStars } from "@/components/ui/RatingStars";
+import { Swatch } from "@/components/ui/Swatch";
+import { useToast } from "@/components/ui/Toast";
+
+export interface ProductCardProps {
+  product: ProductWithVariants;
+  locale: AppLocale | string;
+  rating?: number;
+  reviewCount?: number;
+  className?: string;
+}
+
+export function ProductCard({
+  product,
+  locale,
+  rating = 4.9,
+  reviewCount = 12,
+  className,
+}: ProductCardProps) {
+  const t = useTranslations("product");
+  const tCommon = useTranslations("common");
+  const { toast } = useToast();
+  const addToCart = useShopStore((s) => s.addToCart);
+  const wishlistIds = useShopStore((s) => s.wishlistIds);
+  const toggleWishlist = useShopStore((s) => s.toggleWishlist);
+  const activePet = useShopStore((s) => s.activePet);
+
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+
+  const isArabic = locale === "ar";
+  const name = isArabic ? product.name_ar : product.name_en;
+  const isWishlisted = wishlistIds.includes(product.id);
+  const variants = product.product_variants ?? [];
+  const defaultVariant = variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
+
+  const [selectedColor, setSelectedColor] = useState<string>(defaultVariant?.color_hex ?? "");
+  const [selectedSize, setSelectedSize] = useState<ProductSize | "">(
+    defaultVariant?.size ?? "",
+  );
+
+  const totalStock = variants.reduce((sum, v) => sum + v.stock_qty, 0);
+  const hasLowStock =
+    variants.length > 0 && totalStock > 0 && totalStock <= (defaultVariant?.low_stock_threshold ?? 3);
+  const fitsActivePet = Boolean(
+    activePet &&
+      product.category === "clothing" &&
+      product.pet_types.includes(activePet.species) &&
+      (!activePet.recommendedSize ||
+        variants.some((v) => v.size === activePet.recommendedSize && v.stock_qty > 0)),
+  );
+
+  const hasSale =
+    typeof product.sale_price_kwd === "number" && product.sale_price_kwd < product.price_kwd;
+  const percentSaved =
+    hasSale && product.price_kwd > 0 && product.sale_price_kwd !== null
+      ? Math.round(((product.price_kwd - product.sale_price_kwd) / product.price_kwd) * 100)
+      : 0;
+
+  const hasPlaceholder = isPlaceholderImageEntry(product.images.main);
+  const mainUrl = hasPlaceholder ? "" : resolveImageUrl(product.images.main);
+  const lifestyleHover =
+    !hasPlaceholder && product.images.lifestyle && product.images.lifestyle.length > 0
+      ? product.images.lifestyle[0]
+      : null;
+
+  const uniqueColors = Array.from(
+    new Map(variants.map((v) => [v.color_hex, v])).values(),
+  ).slice(0, 5);
+
+  const availableSizesForColor = variants.filter((v) =>
+    selectedColor ? v.color_hex === selectedColor : true,
+  );
+  const chosenVariant: ProductVariantRow | null =
+    availableSizesForColor.find((v) => v.size === selectedSize) ??
+    availableSizesForColor.find((v) => v.stock_qty > 0) ??
+    defaultVariant;
+
+  const handleConfirmQuickAdd = () => {
+    const unitPrice =
+      hasSale && product.sale_price_kwd !== null ? product.sale_price_kwd : product.price_kwd;
+
+    addToCart({
+      productId: product.id,
+      variantId: chosenVariant?.id ?? null,
+      slug: product.slug,
+      nameEn: product.name_en,
+      nameAr: product.name_ar,
+      unitPriceKwd: unitPrice,
+      imageUrl: mainUrl,
+      size: chosenVariant?.size ?? null,
+      colorName: chosenVariant?.color_name ?? null,
+      maxStock: chosenVariant?.stock_qty ?? 50,
+      bundleWith: product.bundle_with,
+      bundleDiscountPercent: product.bundle_discount_percent,
+    });
+    setQuickAddOpen(false);
+    toast(t("addedToCart", { name }));
+  };
+
+  const handleWishlist = () => {
+    const added = toggleWishlist(product.id);
+    toast(added ? t("addedToWishlist") : t("removedFromWishlist"), "info");
+  };
+
+  return (
+    <>
+      <article
+        className={cn(
+          "group flex flex-col overflow-hidden rounded-[24px] border border-chocolate/8 bg-white p-3 shadow-paw-card transition-transform duration-300 hover:-translate-y-1",
+          className,
+        )}
+      >
+        <div className="relative aspect-[4/4.2] w-full overflow-hidden rounded-[18px] bg-peach/55">
+          <Link
+            href={`/product/${product.slug}`}
+            className="block h-full w-full"
+            aria-label={name}
+          >
+            {hasPlaceholder ? (
+              <ProductPlaceholder category={product.category} label={name} />
+            ) : (
+              <>
+                <CroppedImage
+                  entry={product.images.main}
+                  alt={name}
+                  imgClassName="transition-transform duration-500 group-hover:scale-105"
+                />
+                {lifestyleHover && !isPlaceholderImageEntry(lifestyleHover) && (
+                  <div className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                    <CroppedImage entry={lifestyleHover} alt={name} />
+                  </div>
+                )}
+              </>
+            )}
+          </Link>
+
+          {/* Top badges */}
+          <div className="pointer-events-none absolute top-3 start-3 flex flex-wrap gap-1.5">
+            {hasSale && (
+              <Badge variant="sale">
+                {percentSaved > 0 ? `-${percentSaved}%` : t("sale")}
+              </Badge>
+            )}
+            {product.is_new && <Badge variant="new">{t("new")}</Badge>}
+            {!product.is_new && product.is_best_seller && (
+              <Badge variant="bestseller">{t("bestSeller")}</Badge>
+            )}
+            {fitsActivePet && activePet && (
+              <Badge variant="success">{t("fitsPet", { name: activePet.name })}</Badge>
+            )}
+            {hasLowStock && <Badge variant="low_stock">{t("lowStock")}</Badge>}
+          </div>
+
+          {/* Wishlist toggle */}
+          <button
+            type="button"
+            onClick={handleWishlist}
+            aria-label={t("wishlistButtonAria", { name })}
+            aria-pressed={isWishlisted}
+            className="absolute top-3 end-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-chocolate shadow-paw-soft backdrop-blur-xs transition-colors hover:bg-peach cursor-pointer"
+          >
+            <Heart
+              className={cn(
+                "h-4 w-4",
+                isWishlisted ? "fill-blush-deep text-blush-deep" : "text-chocolate",
+              )}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-2.5 px-1.5 pt-3.5 pb-1">
+          <div className="flex items-center justify-between gap-2">
+            <RatingStars
+              rating={rating}
+              count={reviewCount}
+              ariaLabel={t("ratingLabel", { rating })}
+            />
+            {uniqueColors.length > 0 && (
+              <div className="flex items-center gap-1">
+                {uniqueColors.map((v) => (
+                  <Swatch
+                    key={v.id}
+                    colorHex={v.color_hex}
+                    label={v.color_name}
+                    size="sm"
+                    selected={selectedColor === v.color_hex}
+                    onClick={() => setSelectedColor(v.color_hex)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Link
+            href={`/product/${product.slug}`}
+            className="line-clamp-2 font-display text-base font-semibold leading-snug text-chocolate transition-colors hover:text-blush-deep text-start"
+          >
+            {name}
+          </Link>
+
+          {variants.length > 0 && (
+            <p className="text-xs text-chocolate-soft text-start">
+              {t("sizesLabel")}{" "}
+              <span className="font-semibold text-chocolate">
+                {Array.from(
+                  new Set(variants.filter((v) => v.stock_qty > 0).map((v) => v.size)),
+                ).join(" · ") || t("outOfStock")}
+              </span>
+            </p>
+          )}
+
+          <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+            <Price
+              priceKwd={product.price_kwd}
+              salePriceKwd={product.sale_price_kwd}
+              locale={locale}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (variants.length === 0) {
+                  handleConfirmQuickAdd();
+                } else {
+                  setQuickAddOpen(true);
+                }
+              }}
+              disabled={variants.length > 0 && totalStock === 0}
+            >
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {variants.length > 0 && totalStock === 0 ? t("outOfStock") : t("quickAdd")}
+              </span>
+            </Button>
+          </div>
+        </div>
+      </article>
+
+      {/* Mini Quick-Add Variant Sheet */}
+      <BottomSheet
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        title={name}
+        closeLabel={tCommon("close")}
+      >
+        <div className="space-y-5 text-start">
+          <div className="flex items-center justify-between gap-4">
+            <Price
+              priceKwd={product.price_kwd}
+              salePriceKwd={product.sale_price_kwd}
+              locale={locale}
+              size="lg"
+            />
+            {chosenVariant && chosenVariant.stock_qty > 0 && (
+              <span className="text-xs font-semibold text-chocolate-soft">
+                {chosenVariant.stock_qty <= chosenVariant.low_stock_threshold
+                  ? t("onlyLeft", { count: chosenVariant.stock_qty })
+                  : t("inStock")}
+              </span>
+            )}
+          </div>
+
+          {uniqueColors.length > 0 && (
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
+                {t("colorLabel")}: {chosenVariant?.color_name ?? ""}
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {uniqueColors.map((v) => (
+                  <Swatch
+                    key={v.id}
+                    colorHex={v.color_hex}
+                    label={v.color_name}
+                    selected={selectedColor === v.color_hex}
+                    onClick={() => setSelectedColor(v.color_hex)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {availableSizesForColor.length > 0 && (
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
+                {t("sizeLabel")}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {availableSizesForColor.map((v) => {
+                  const isOut = v.stock_qty <= 0;
+                  const active = chosenVariant?.id === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      disabled={isOut}
+                      onClick={() => setSelectedSize(v.size)}
+                      className={cn(
+                        "rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer",
+                        active
+                          ? "border-chocolate bg-chocolate text-cream"
+                          : "border-chocolate/15 bg-peach/50 text-chocolate hover:bg-peach",
+                        isOut && "cursor-not-allowed opacity-40 line-through",
+                      )}
+                    >
+                      {v.size}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full"
+            disabled={!chosenVariant || chosenVariant.stock_qty <= 0}
+            onClick={handleConfirmQuickAdd}
+          >
+            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+            <span>{t("addToCart")}</span>
+          </Button>
+        </div>
+      </BottomSheet>
+    </>
+  );
+}

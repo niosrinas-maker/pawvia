@@ -1,0 +1,151 @@
+import type { CSSProperties, ReactNode } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { NextIntlClientProvider, hasLocale } from "next-intl";
+import { getMessages, setRequestLocale } from "next-intl/server";
+import { Cairo, Fredoka, Nunito, Pacifico, Tajawal } from "next/font/google";
+import { routing } from "@/i18n/routing";
+import { validatePublicEnv } from "@/lib/env";
+import { getActiveBanner } from "@/lib/supabase/banners";
+import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
+import { Header } from "@/components/layout/Header";
+import { Footer } from "@/components/layout/Footer";
+import { WhatsAppFloat } from "@/components/layout/WhatsAppFloat";
+import { DevHealthBadge } from "@/components/layout/DevHealthBadge";
+import { SetupErrorScreen } from "@/components/layout/SetupErrorScreen";
+import { CartDrawer } from "@/components/cart/CartDrawer";
+import { ToastViewport } from "@/components/ui/Toast";
+import "@/app/globals.css";
+
+const fredoka = Fredoka({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-fredoka",
+  display: "swap",
+});
+
+const nunito = Nunito({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-nunito",
+  display: "swap",
+});
+
+const pacifico = Pacifico({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-pacifico",
+  display: "swap",
+});
+
+const cairo = Cairo({
+  subsets: ["arabic", "latin"],
+  weight: ["600", "700", "800"],
+  variable: "--font-cairo",
+  display: "swap",
+});
+
+const tajawal = Tajawal({
+  subsets: ["arabic", "latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-tajawal",
+  display: "swap",
+});
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const isArabic = locale === "ar";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
+  return {
+    metadataBase: new URL(siteUrl),
+    title: {
+      default: isArabic
+        ? "بافيا | حيوانات أليفة سعيدة ♥ وأنتم أسعد"
+        : "Pawvia | Happy Pets ♥ Happier You",
+      template: isArabic ? "%s | بافيا" : "%s | Pawvia",
+    },
+    description: isArabic
+      ? "متجر بافيا لإكسسوارات وملابس الحيوانات الأليفة في الكويت."
+      : "Pawvia boutique pet accessories, winter knitwear & more, delivered across Kuwait.",
+    alternates: {
+      canonical: `/${locale}`,
+      languages: {
+        en: "/en",
+        ar: "/ar",
+      },
+    },
+  };
+}
+
+export default async function StoreLocaleLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) {
+    notFound();
+  }
+
+  setRequestLocale(locale);
+  const [messages, announcementBanner] = await Promise.all([
+    getMessages(),
+    getActiveBanner("announcement"),
+  ]);
+  const isArabic = locale === "ar";
+  const envCheck = validatePublicEnv();
+
+  const fontClasses = isArabic
+    ? `${cairo.variable} ${tajawal.variable} ${pacifico.variable}`
+    : `${fredoka.variable} ${nunito.variable} ${pacifico.variable}`;
+
+  const localeFontVars = {
+    "--font-locale-display": isArabic ? "var(--font-cairo)" : "var(--font-fredoka)",
+    "--font-locale-body": isArabic ? "var(--font-tajawal)" : "var(--font-nunito)",
+    "--font-locale-script": "var(--font-pacifico)",
+  } as CSSProperties;
+
+  return (
+    <html
+      lang={locale}
+      dir={isArabic ? "rtl" : "ltr"}
+      className={fontClasses}
+      style={localeFontVars}
+    >
+      <body className="min-h-screen bg-cream text-chocolate antialiased">
+        <NextIntlClientProvider messages={messages}>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-50 focus:rounded-full focus:bg-chocolate focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-cream"
+          >
+            {isArabic ? "انتقل إلى المحتوى الرئيسي" : "Skip to main content"}
+          </a>
+
+          <AnnouncementBar locale={locale} banner={announcementBanner} />
+          <Header locale={locale} />
+
+          <div id="main-content" className="min-h-[65vh]">
+            {envCheck.ok ? children : <SetupErrorScreen envResult={envCheck} />}
+          </div>
+
+          <Footer locale={locale} />
+          <CartDrawer locale={locale} />
+          <WhatsAppFloat locale={locale} />
+          <ToastViewport />
+          {process.env.NODE_ENV === "development" && <DevHealthBadge />}
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

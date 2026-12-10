@@ -1,0 +1,244 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Copy, Edit, Plus, Search, Trash2 } from "lucide-react";
+import { formatKWD } from "@/lib/format/currency";
+import type { ProductCategory, ProductWithVariants } from "@/types/db";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
+import { Modal } from "@/components/ui/Overlay";
+import { ProductPlaceholder } from "@/components/ui/ProductPlaceholder";
+import { useToast } from "@/components/ui/Toast";
+
+export function ProductsListClient({
+  initialProducts,
+}: {
+  initialProducts: ProductWithVariants[];
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [products, setProducts] = useState(initialProducts);
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [deleteTarget, setDeleteTarget] = useState<ProductWithVariants | null>(null);
+
+  const filtered = products.filter((p) => {
+    if (categoryFilter !== "all" && p.category !== (categoryFilter as ProductCategory)) {
+      return false;
+    }
+    if (!query.trim()) return true;
+    const q = query.toLowerCase();
+    return (
+      p.name_en.toLowerCase().includes(q) ||
+      p.name_ar.toLowerCase().includes(q) ||
+      p.sku.toLowerCase().includes(q)
+    );
+  });
+
+  const handleToggleActive = async (product: ProductWithVariants) => {
+    const nextActive = !product.is_active;
+    try {
+      const res = await fetch(`/api/admin/products/${product.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      if (!res.ok) {
+        toast("Failed to update status", "error");
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, is_active: nextActive } : p)),
+      );
+      toast(`${product.name_en} is now ${nextActive ? "active" : "hidden"}`);
+    } catch {
+      toast("Network error updating product status", "error");
+    }
+  };
+
+  const handleDuplicate = async (product: ProductWithVariants) => {
+    try {
+      const res = await fetch(`/api/admin/products/${product.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "duplicate" }),
+      });
+      const data = (await res.json()) as { id?: string; error?: string };
+      if (!res.ok || !data.id) {
+        toast(data.error ?? "Failed to duplicate", "error");
+        return;
+      }
+      toast("Product duplicated as draft");
+      router.push(`/admin/products/${data.id}`);
+      router.refresh();
+    } catch {
+      toast("Network error duplicating product", "error");
+    }
+  };
+
+  const handleSoftDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      const res = await fetch(`/api/admin/products/${deleteTarget.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast("Failed to archive product", "error");
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((p) => (p.id === deleteTarget.id ? { ...p, is_active: false } : p)),
+      );
+      toast(`${deleteTarget.name_en} deactivated (soft-deleted)`);
+      setDeleteTarget(null);
+    } catch {
+      toast("Network error archiving product", "error");
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-chocolate">Products</h1>
+          <p className="text-sm text-chocolate-soft">
+            Manage catalog items, stock variants, multi-angle crops, and 3D presets.
+          </p>
+        </div>
+        <Link
+          href="/admin/products/new"
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-chocolate px-5 text-sm font-bold text-cream shadow-paw-soft hover:bg-[#3a1d13]"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Add Product</span>
+        </Link>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col gap-3 rounded-[20px] border border-chocolate/10 bg-white p-4 shadow-paw-soft sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search
+            className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name or SKU..."
+            className="w-full rounded-full border border-chocolate/15 bg-cream py-2 ps-10 pe-4 text-sm text-chocolate focus:border-blush-deep focus:outline-none"
+          />
+        </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="rounded-full border border-chocolate/15 bg-cream px-4 py-2 text-sm font-semibold text-chocolate"
+        >
+          <option value="all">All Categories</option>
+          <option value="clothing">Clothing</option>
+          <option value="collars_leashes">Collars & Leashes</option>
+          <option value="toys">Toys</option>
+          <option value="bowls_feeders">Bowls & Feeders</option>
+          <option value="beds_grooming">Beds & Grooming</option>
+          <option value="accessories">Accessories</option>
+        </select>
+      </div>
+
+      {/* Product Rows */}
+      <div className="space-y-3">
+        {filtered.map((p) => {
+          const totalStock = (p.product_variants ?? []).reduce((sum, v) => sum + v.stock_qty, 0);
+          const hasPlaceholder = isPlaceholderImageEntry(p.images?.main);
+          return (
+            <div
+              key={p.id}
+              className="flex flex-col justify-between gap-4 rounded-[22px] border border-chocolate/10 bg-white p-4 shadow-paw-soft sm:flex-row sm:items-center"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-[14px] bg-peach">
+                  {hasPlaceholder ? (
+                    <ProductPlaceholder category={p.category} compact />
+                  ) : (
+                    <CroppedImage entry={p.images.main} alt={p.name_en} />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/admin/products/${p.id}`}
+                      className="truncate font-display text-base font-bold text-chocolate hover:text-blush-deep"
+                    >
+                      {p.name_en}
+                    </Link>
+                    <Badge variant={p.is_active ? "success" : "neutral"}>
+                      {p.is_active ? "Active" : "Inactive"}
+                    </Badge>
+                    <Badge variant="neutral">{p.animation_config?.preset ?? "levitation"}</Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-chocolate-soft">
+                    SKU: {p.sku} · {formatKWD(p.sale_price_kwd ?? p.price_kwd, "en")} ·{" "}
+                    {totalStock} in stock ({p.product_variants?.length ?? 0} variants)
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleActive(p)}
+                  className="rounded-full bg-peach px-3.5 py-1.5 text-xs font-bold text-chocolate hover:bg-blush/50 cursor-pointer"
+                >
+                  {p.is_active ? "Deactivate" : "Activate"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDuplicate(p)}
+                  aria-label={`Duplicate ${p.name_en}`}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-cream text-chocolate hover:bg-peach cursor-pointer"
+                >
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <Link
+                  href={`/admin/products/${p.id}`}
+                  aria-label={`Edit ${p.name_en}`}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-chocolate text-cream hover:bg-[#3a1d13]"
+                >
+                  <Edit className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(p)}
+                  aria-label={`Archive ${p.name_en}`}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-danger/10 text-danger hover:bg-danger/20 cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Deactivate Product?"
+      >
+        <p className="text-sm text-chocolate-soft">
+          This sets <strong>{deleteTarget?.name_en}</strong> to inactive (`is_active = false`) so
+          it is hidden from the storefront while preserving order history.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => void handleSoftDelete()}>
+            Deactivate
+          </Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
