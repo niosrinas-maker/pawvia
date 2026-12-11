@@ -1,4 +1,6 @@
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
+import { filterLaunchProducts } from "@/lib/demo-filter";
+import { attachRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { PetType, ProductCategory, ProductSize, ProductWithVariants } from "@/types/db";
 
@@ -18,6 +20,7 @@ export interface CatalogFilters {
   sort?: CatalogSort;
   page?: number;
   limit?: number;
+  showDemo?: boolean;
 }
 
 export interface CatalogQueryResult {
@@ -70,7 +73,7 @@ export function applyCatalogFiltersInMemory(
   const limit = Math.max(1, Math.min(24, filters.limit ?? 8));
   const query = filters.q?.trim().toLowerCase() ?? "";
 
-  let filtered = allProducts.filter((p) => p.is_active);
+  let filtered = filterLaunchProducts(allProducts, filters.showDemo);
 
   if (filters.category) {
     filtered = filtered.filter((p) => p.category === filters.category);
@@ -138,6 +141,7 @@ export function applyCatalogFiltersInMemory(
     }
   });
 
+  const visibleAll = filterLaunchProducts(allProducts, filters.showDemo);
   const start = (page - 1) * limit;
   const paged = sorted.slice(start, start + limit);
 
@@ -145,7 +149,7 @@ export function applyCatalogFiltersInMemory(
     products: paged,
     totalCount: sorted.length,
     hasMore: start + paged.length < sorted.length,
-    availableColors: collectColors(allProducts),
+    availableColors: collectColors(visibleAll),
     source: "demo",
   };
 }
@@ -190,8 +194,10 @@ export async function queryCatalogProducts(
 
     const rows = data as unknown as ProductWithVariants[];
     const result = applyCatalogFiltersInMemory(rows, filters);
+    const enrichedProducts = await attachRatingSummaries(result.products);
     return {
       ...result,
+      products: enrichedProducts,
       source: "supabase",
     };
   } catch {
@@ -219,8 +225,12 @@ export async function getProductBySlug(
         .maybeSingle();
 
       if (!error && data) {
-        const product = data as unknown as ProductWithVariants;
-        const bundleIds = product.bundle_with ?? [];
+        const visibleProducts = filterLaunchProducts([data as unknown as ProductWithVariants]);
+        const rawProduct = visibleProducts[0] ?? null;
+        if (!rawProduct) {
+          return { product: null, bundlePartners: [], relatedProducts: [], source: "supabase" };
+        }
+        const bundleIds = rawProduct.bundle_with ?? [];
 
         const [bundleRes, relatedRes] = await Promise.all([
           bundleIds.length > 0
@@ -234,15 +244,27 @@ export async function getProductBySlug(
             .from("products")
             .select("*, product_variants(*)")
             .eq("is_active", true)
-            .eq("category", product.category)
-            .neq("id", product.id)
+            .eq("category", rawProduct.category)
+            .neq("id", rawProduct.id)
             .limit(4),
         ]);
 
+        const bundlePartners = filterLaunchProducts(
+          (bundleRes.data ?? []) as unknown as ProductWithVariants[],
+        );
+        const relatedProducts = filterLaunchProducts(
+          (relatedRes.data ?? []) as unknown as ProductWithVariants[],
+        );
+        const enriched = await attachRatingSummaries([
+          rawProduct,
+          ...bundlePartners,
+          ...relatedProducts,
+        ]);
+
         return {
-          product,
-          bundlePartners: (bundleRes.data ?? []) as unknown as ProductWithVariants[],
-          relatedProducts: (relatedRes.data ?? []) as unknown as ProductWithVariants[],
+          product: enriched[0] ?? rawProduct,
+          bundlePartners: enriched.slice(1, 1 + bundlePartners.length),
+          relatedProducts: enriched.slice(1 + bundlePartners.length),
           source: "supabase",
         };
       }
@@ -251,15 +273,16 @@ export async function getProductBySlug(
     }
   }
 
-  const product = DEMO_PRODUCTS.find((p) => p.slug === slug && p.is_active) ?? null;
+  const visibleDemo = filterLaunchProducts(DEMO_PRODUCTS);
+  const product = visibleDemo.find((p) => p.slug === slug) ?? null;
   if (!product) {
     return { product: null, bundlePartners: [], relatedProducts: [], source: "demo" };
   }
 
-  const bundlePartners = DEMO_PRODUCTS.filter((p) => product.bundle_with.includes(p.id));
-  const relatedProducts = DEMO_PRODUCTS.filter(
-    (p) => p.id !== product.id && (p.category === product.category || p.is_featured),
-  ).slice(0, 4);
+  const bundlePartners = visibleDemo.filter((p) => product.bundle_with.includes(p.id));
+  const relatedProducts = visibleDemo
+    .filter((p) => p.id !== product.id && (p.category === product.category || p.is_featured))
+    .slice(0, 4);
 
   return {
     product,

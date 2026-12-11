@@ -91,6 +91,7 @@ describe("applyCatalogFiltersInMemory", () => {
   it("supports bilingual Arabic search queries", () => {
     const res = applyCatalogFiltersInMemory(DEMO_PRODUCTS, {
       q: "قطيفة",
+      showDemo: true,
     });
     expect(res.totalCount).toBe(2);
   });

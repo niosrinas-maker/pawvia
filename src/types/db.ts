@@ -10,6 +10,20 @@ export type PetType = "dog" | "cat" | "bird" | "small_pet";
 
 export type ProductSize = "XS" | "S" | "M" | "L" | "XL";
 
+export type ProductSizeMeasurements = {
+  neck_cm?: number | null;
+  chest_cm?: number | null;
+  back_length_cm?: number | null;
+};
+
+export type ProductSizeChart = Partial<Record<ProductSize, ProductSizeMeasurements>>;
+
+export type ProductRatingSummary = {
+  product_id: string;
+  avg_rating: number;
+  review_count: number;
+};
+
 export type AnimationPreset =
   | "levitation"
   | "turntable"
@@ -68,6 +82,7 @@ export type ProductRow = {
   images: ProductImages;
   model_3d_url: string | null;
   animation_config: ProductAnimationConfig;
+  size_chart?: ProductSizeChart | null;
   tags: string[];
   bundle_with: string[];
   bundle_discount_percent: number;
@@ -82,7 +97,7 @@ export type ProductRow = {
 export type ProductVariantRow = {
   id: string;
   product_id: string;
-  size: ProductSize;
+  size: string;
   color_name: string;
   color_hex: string;
   stock_qty: number;
@@ -92,6 +107,7 @@ export type ProductVariantRow = {
 
 export type ProductWithVariants = ProductRow & {
   product_variants: ProductVariantRow[];
+  rating_summary?: ProductRatingSummary | null;
 };
 
 export type PaymentMethod = "knet" | "apple_pay" | "card" | "cod" | "whatsapp";
@@ -104,7 +120,7 @@ export type OrderLineSnapshot = {
   slug: string;
   name_en: string;
   name_ar: string;
-  size: ProductSize | null;
+  size: string | null;
   color_name: string | null;
   unit_price_kwd: number;
   quantity: number;
@@ -377,7 +393,10 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      product_rating_summary: {
+        Row: ProductRatingSummary;
+        Relationships: [];
+      };
     };
     Functions: {
       admin_low_stock: {

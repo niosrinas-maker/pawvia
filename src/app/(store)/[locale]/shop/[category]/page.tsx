@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { queryCatalogProducts, VALID_CATEGORIES, type CatalogSort } from "@/lib/supabase/catalog";
+import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import type { PetType, ProductCategory, ProductSize } from "@/types/db";
 import { CatalogClient } from "@/components/product/CatalogClient";
 
@@ -18,8 +19,11 @@ export async function generateMetadata({
   params: Promise<{ locale: string; category: string }>;
 }): Promise<Metadata> {
   const { locale, category } = await params;
+  const counts = await getActiveCatalogCounts();
+  const isEmpty = (counts.categories[category as ProductCategory] ?? 0) === 0;
   return {
     title: category.replace(/_/g, " "),
+    ...(isEmpty ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: `/${locale}/shop/${category}`,
       languages: {
@@ -59,20 +63,23 @@ export default async function ShopCategoryPage({
   const q = readSingle(sp, "q");
   const sort = (readSingle(sp, "sort") as CatalogSort | undefined) ?? "featured";
 
-  const initialResult = await queryCatalogProducts({
-    category: typedCategory,
-    pet,
-    size,
-    color,
-    maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
-    onlyNew,
-    onlyBestSeller,
-    onlySale,
-    q,
-    sort,
-    page: 1,
-    limit: 8,
-  });
+  const [initialResult, counts] = await Promise.all([
+    queryCatalogProducts({
+      category: typedCategory,
+      pet,
+      size,
+      color,
+      maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
+      onlyNew,
+      onlyBestSeller,
+      onlySale,
+      q,
+      sort,
+      page: 1,
+      limit: 8,
+    }),
+    getActiveCatalogCounts(),
+  ]);
 
   return (
     <CatalogClient
@@ -80,6 +87,7 @@ export default async function ShopCategoryPage({
       title={tNav(`categories.${typedCategory}`)}
       subtitle={t("shopSubtitle")}
       initialResult={initialResult}
+      counts={counts}
       initialParams={{
         category: typedCategory,
         pet,

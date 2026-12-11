@@ -12,12 +12,14 @@ import {
 } from "@/lib/admin/schemas";
 import { validateModelUpload } from "@/lib/admin/upload-validation";
 import { formatKWD } from "@/lib/format/currency";
+import { getCategoryVariantSchema } from "@/lib/variants";
 import type {
   PetType,
   ProductAnimationConfig,
   ProductCategory,
   ProductImages,
   ProductSize,
+  ProductSizeChart,
   ProductWithVariants,
 } from "@/types/db";
 import { AnimationStudioPanel } from "@/components/admin/AnimationStudioPanel";
@@ -31,7 +33,7 @@ import { useToast } from "@/components/ui/Toast";
 
 interface VariantDraft {
   id?: string;
-  size: ProductSize;
+  size: string;
   color_name: string;
   color_hex: string;
   stock_qty: number;
@@ -116,6 +118,9 @@ export function ProductEditorClient({
       ? parseAnimationConfig(initialProduct.animation_config)
       : DEFAULT_ANIMATION_CONFIG,
   );
+  const [sizeChart, setSizeChart] = useState<ProductSizeChart>(
+    () => initialProduct?.size_chart ?? {},
+  );
 
   const [variants, setVariants] = useState<VariantDraft[]>(() => {
     if (initialProduct?.product_variants && initialProduct.product_variants.length > 0) {
@@ -142,7 +147,11 @@ export function ProductEditorClient({
   });
 
   // Matrix generator inputs
-  const [matrixSizes, setMatrixSizes] = useState<ProductSize[]>(["XS", "S", "M", "L", "XL"]);
+  const variantSchema = getCategoryVariantSchema(category);
+  const [matrixSizes, setMatrixSizes] = useState<string[]>(() =>
+    getCategoryVariantSchema(initialProduct?.category ?? "clothing").presetOptions,
+  );
+  const [customOptionInput, setCustomOptionInput] = useState("");
   const [matrixColorName, setMatrixColorName] = useState("Cream");
   const [matrixColorHex, setMatrixColorHex] = useState("#FDE8E4");
   const [bulkStockStr, setBulkStockStr] = useState("10");
@@ -190,6 +199,7 @@ export function ProductEditorClient({
       images,
       model_3d_url: model3dUrl,
       animation_config: animationConfig,
+      size_chart: category === "clothing" && Object.keys(sizeChart).length > 0 ? sizeChart : null,
       tags: tagsText
         .split(",")
         .map((t) => t.trim())
@@ -223,6 +233,7 @@ export function ProductEditorClient({
       images,
       model3dUrl,
       animationConfig,
+      sizeChart,
       tagsText,
       bundleWith,
       bundleDiscount,
@@ -246,13 +257,17 @@ export function ProductEditorClient({
         (v) =>
           v.size === size && v.color_name.toLowerCase() === matrixColorName.trim().toLowerCase(),
       );
+      const safeOptCode = size
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "")
+        .slice(0, 6) || "OPT";
       if (!exists) {
         next.push({
           size,
           color_name: matrixColorName.trim() || "Default",
           color_hex: matrixColorHex,
           stock_qty: Math.max(0, Number.parseInt(bulkStockStr, 10) || 5),
-          sku: `${sku}-${size}-${colorCode}`,
+          sku: `${sku}-${safeOptCode}-${colorCode}`,
           low_stock_threshold: 3,
         });
       }
@@ -310,6 +325,7 @@ export function ProductEditorClient({
       images,
       model_3d_url: model3dUrl,
       animation_config: animationConfig,
+      size_chart: category === "clothing" && Object.keys(sizeChart).length > 0 ? sizeChart : null,
       tags: tagsText
         .split(",")
         .map((t) => t.trim())
@@ -469,7 +485,10 @@ export function ProductEditorClient({
             label="Category"
             value={category}
             onChange={(e) => {
-              setCategory(e.target.value as ProductCategory);
+              const nextCat = e.target.value as ProductCategory;
+              setCategory(nextCat);
+              const nextSchema = getCategoryVariantSchema(nextCat);
+              setMatrixSizes(nextSchema.presetOptions.slice(0, nextCat === "clothing" ? 5 : 2));
               setDirty(true);
             }}
           >
@@ -643,10 +662,12 @@ export function ProductEditorClient({
         <h2 className="font-display text-xl font-bold text-chocolate">4. Variants & Stock</h2>
 
         <div className="grid grid-cols-1 gap-4 rounded-[20px] bg-cream p-4 sm:grid-cols-4">
-          <div className="sm:col-span-2">
-            <p className="mb-2 text-xs font-bold text-chocolate">Sizes</p>
+          <div className="sm:col-span-2 space-y-2.5">
+            <p className="text-xs font-bold text-chocolate">
+              {variantSchema.optionLabelEn} Options
+            </p>
             <div className="flex flex-wrap gap-1.5">
-              {ALL_SIZES.map((s) => (
+              {Array.from(new Set([...variantSchema.presetOptions, ...matrixSizes])).map((s) => (
                 <Chip
                   key={s}
                   selected={matrixSizes.includes(s)}
@@ -660,6 +681,31 @@ export function ProductEditorClient({
                 </Chip>
               ))}
             </div>
+            {variantSchema.allowCustomOption && (
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={customOptionInput}
+                  onChange={(e) => setCustomOptionInput(e.target.value)}
+                  placeholder="Custom option (e.g. 400ml, 2m Leash)"
+                  aria-label="Custom variant option"
+                  className="flex-1 rounded-[12px] border border-chocolate/15 bg-white px-3 py-1.5 text-xs text-chocolate"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const trimmed = customOptionInput.trim();
+                    if (!trimmed) return;
+                    setMatrixSizes((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+                    setCustomOptionInput("");
+                  }}
+                >
+                  Add Option
+                </Button>
+              </div>
+            )}
           </div>
           <Input
             id="mat-color-name"
@@ -716,7 +762,7 @@ export function ProductEditorClient({
           <table className="w-full text-start text-sm">
             <thead>
               <tr className="border-b border-chocolate/10 text-xs uppercase text-chocolate-soft">
-                <th className="py-2 pe-3 text-start">Size</th>
+                <th className="py-2 pe-3 text-start">{variantSchema.optionLabelEn}</th>
                 <th className="py-2 pe-3 text-start">Color</th>
                 <th className="py-2 pe-3 text-start">SKU</th>
                 <th className="py-2 pe-3 text-start">Stock</th>
@@ -803,6 +849,93 @@ export function ProductEditorClient({
           </table>
         </div>
       </section>
+
+      {/* 4b. Product-Specific Size Chart (Clothing Only) */}
+      {category === "clothing" && (
+        <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+          <div>
+            <h2 className="font-display text-xl font-bold text-chocolate">
+              4b. Garment Size Chart (cm, optional)
+            </h2>
+            <p className="text-xs text-chocolate-soft">
+              Enter actual garment max measurements per size. The PDP Smart Size Calculator will
+              compare against this table when populated.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-start text-xs">
+              <thead>
+                <tr className="border-b border-chocolate/10 uppercase text-chocolate-soft">
+                  <th className="py-2 pe-3 text-start">Size</th>
+                  <th className="py-2 pe-3 text-start">Neck (cm)</th>
+                  <th className="py-2 pe-3 text-start">Chest (cm)</th>
+                  <th className="py-2 text-start">Back Length (cm)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-chocolate/8">
+                {ALL_SIZES.map((sz) => {
+                  const row = sizeChart[sz] ?? {};
+                  const updateField = (
+                    field: "neck_cm" | "chest_cm" | "back_length_cm",
+                    raw: string,
+                  ) => {
+                    const num = raw.trim() ? Number.parseFloat(raw) : null;
+                    setSizeChart((prev) => ({
+                      ...prev,
+                      [sz]: {
+                        ...prev[sz],
+                        [field]: num !== null && Number.isFinite(num) && num > 0 ? num : null,
+                      },
+                    }));
+                    setDirty(true);
+                  };
+                  return (
+                    <tr key={sz}>
+                      <td className="py-2 pe-3 font-bold text-chocolate">{sz}</td>
+                      <td className="py-2 pe-3">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          aria-label={`${sz} neck cm`}
+                          value={row.neck_cm ?? ""}
+                          onChange={(e) => updateField("neck_cm", e.target.value)}
+                          placeholder="—"
+                          className="w-24 rounded-[10px] border border-chocolate/15 px-2.5 py-1.5 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 pe-3">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          aria-label={`${sz} chest cm`}
+                          value={row.chest_cm ?? ""}
+                          onChange={(e) => updateField("chest_cm", e.target.value)}
+                          placeholder="—"
+                          className="w-24 rounded-[10px] border border-chocolate/15 px-2.5 py-1.5 text-xs"
+                        />
+                      </td>
+                      <td className="py-2">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          aria-label={`${sz} back length cm`}
+                          value={row.back_length_cm ?? ""}
+                          onChange={(e) => updateField("back_length_cm", e.target.value)}
+                          placeholder="—"
+                          className="w-24 rounded-[10px] border border-chocolate/15 px-2.5 py-1.5 text-xs"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* 5. 3D Model (.glb / .gltf) */}
       <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">

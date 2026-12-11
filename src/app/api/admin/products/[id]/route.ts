@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthorizedAdminClient } from "@/lib/supabase/admin-api";
@@ -73,6 +74,7 @@ export async function PATCH(
       images: src.images,
       model_3d_url: src.model_3d_url,
       animation_config: src.animation_config,
+      size_chart: src.size_chart ?? null,
       tags: src.tags,
       bundle_with: src.bundle_with,
       bundle_discount_percent: src.bundle_discount_percent,
@@ -111,6 +113,7 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    revalidateTag("catalog-counts", "max");
   }
 
   return NextResponse.json({ ok: true });
@@ -134,5 +137,6 @@ export async function DELETE(
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ ok: true });
 }

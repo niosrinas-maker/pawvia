@@ -1,13 +1,17 @@
 import type { MetadataRoute } from "next";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
+import { filterLaunchProducts } from "@/lib/demo-filter";
 import { FALLBACK_CARE_ARTICLES } from "@/lib/supabase/care";
-import { VALID_CATEGORIES } from "@/lib/supabase/catalog";
+import { PET_SLUG_TO_TYPE, VALID_CATEGORIES } from "@/lib/supabase/catalog";
+import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { createPublicServerClient } from "@/lib/supabase/server";
+import type { ProductWithVariants } from "@/types/db";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const locales = ["en", "ar"] as const;
-  const petSlugs = ["dogs", "cats", "birds", "small-pets"];
+  const petSlugs = ["dogs", "cats", "birds", "small-pets"] as const;
+  const counts = await getActiveCatalogCounts();
 
   const entries: MetadataRoute.Sitemap = [];
 
@@ -18,6 +22,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${siteUrl}/${locale}/size-guide`, changeFrequency: "monthly", priority: 0.7 },
       { url: `${siteUrl}/${locale}/care-corner`, changeFrequency: "weekly", priority: 0.75 },
       { url: `${siteUrl}/${locale}/vip`, changeFrequency: "monthly", priority: 0.7 },
+      { url: `${siteUrl}/${locale}/terms`, changeFrequency: "monthly", priority: 0.4 },
+      { url: `${siteUrl}/${locale}/privacy`, changeFrequency: "monthly", priority: 0.4 },
+      { url: `${siteUrl}/${locale}/returns`, changeFrequency: "monthly", priority: 0.5 },
+      { url: `${siteUrl}/${locale}/shipping`, changeFrequency: "monthly", priority: 0.5 },
     );
 
     for (const art of FALLBACK_CARE_ARTICLES) {
@@ -29,29 +37,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
 
     for (const cat of VALID_CATEGORIES) {
-      entries.push({
-        url: `${siteUrl}/${locale}/shop/${cat}`,
-        changeFrequency: "weekly",
-        priority: 0.8,
-      });
+      if ((counts.categories[cat] ?? 0) > 0) {
+        entries.push({
+          url: `${siteUrl}/${locale}/shop/${cat}`,
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
+      }
     }
 
     for (const pet of petSlugs) {
-      entries.push({
-        url: `${siteUrl}/${locale}/pets/${pet}`,
-        changeFrequency: "weekly",
-        priority: 0.8,
-      });
+      const petType = PET_SLUG_TO_TYPE[pet];
+      if (petType && (counts.pets[petType] ?? 0) > 0) {
+        entries.push({
+          url: `${siteUrl}/${locale}/pets/${pet}`,
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
+      }
     }
   }
 
-  let productSlugs = DEMO_PRODUCTS.map((p) => p.slug);
+  let productSlugs = filterLaunchProducts(DEMO_PRODUCTS).map((p) => p.slug);
   const supabase = createPublicServerClient();
   if (supabase) {
     try {
-      const { data } = await supabase.from("products").select("slug").eq("is_active", true);
+      const { data } = await supabase
+        .from("products")
+        .select("slug, tags, images, is_active")
+        .eq("is_active", true);
       if (data && data.length > 0) {
-        productSlugs = data.map((row: { slug: string }) => row.slug);
+        productSlugs = filterLaunchProducts(data as unknown as ProductWithVariants[]).map(
+          (row) => row.slug,
+        );
       }
     } catch {
       // Keep demo slugs fallback

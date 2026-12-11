@@ -6,12 +6,12 @@ import { useTranslations } from "next-intl";
 import type { AppLocale } from "@/lib/config";
 import {
   recommendPetSize,
-  SIZE_GUIDE_TABLES,
+  resolveEffectiveSizeChart,
   type GarmentType,
   type SizeGuideSpecies,
 } from "@/lib/size-guide";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import type { ProductSize } from "@/types/db";
+import type { ProductSize, ProductSizeChart } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormFields";
@@ -22,6 +22,7 @@ interface SizeCalculatorProps {
   initialSpecies?: SizeGuideSpecies;
   garmentType?: GarmentType;
   allowedSpecies?: SizeGuideSpecies[];
+  productSizeChart?: ProductSizeChart | null;
   onSelectSize?: (size: ProductSize) => void;
 }
 
@@ -30,6 +31,7 @@ export function SizeCalculator({
   initialSpecies = "dog",
   garmentType = "knitwear",
   allowedSpecies = ["dog", "cat"],
+  productSizeChart,
   onSelectSize,
 }: SizeCalculatorProps) {
   const t = useTranslations("sizeGuide");
@@ -54,11 +56,20 @@ export function SizeCalculator({
         backLengthCm: parseOptional(backStr),
         weightKg: parseOptional(weightStr),
         garmentType,
+        productSizeChart,
       }),
-    [species, neckStr, chestStr, backStr, weightStr, garmentType],
+    [species, neckStr, chestStr, backStr, weightStr, garmentType, productSizeChart],
   );
 
-  const tableRows = SIZE_GUIDE_TABLES[species];
+  const resolvedChart = useMemo(
+    () => resolveEffectiveSizeChart(species, productSizeChart),
+    [species, productSizeChart],
+  );
+  const tableRows = resolvedChart.rows;
+  const showNeckCol = tableRows.some((r) => r.maxNeckCm > 0);
+  const showChestCol = tableRows.some((r) => r.maxChestCm > 0);
+  const showBackCol = tableRows.some((r) => r.maxBackLengthCm > 0);
+  const showWeightCol = !resolvedChart.isProductSpecific && tableRows.some((r) => r.maxWeightKg > 0);
   const whatsappUrl = buildWhatsAppUrl(
     locale,
     locale === "ar"
@@ -253,37 +264,43 @@ export function SizeCalculator({
         )}
       </div>
 
-      {/* Reference Size Chart Table (Placeholder starter values) */}
-      <div className="overflow-x-auto rounded-[18px] border border-chocolate/10 bg-white">
-        <table className="w-full text-start text-xs">
-          <thead className="bg-peach/70 text-chocolate">
-            <tr>
-              <th className="px-3 py-2.5 font-bold text-start">{t("colSize")}</th>
-              <th className="px-3 py-2.5 font-bold text-start">{t("colNeck")}</th>
-              <th className="px-3 py-2.5 font-bold text-start">{t("colChest")}</th>
-              <th className="px-3 py-2.5 font-bold text-start">{t("colBack")}</th>
-              <th className="px-3 py-2.5 font-bold text-start">{t("colWeight")}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-chocolate/8 text-chocolate-soft">
-            {tableRows.map((row) => (
-              <tr
-                key={row.size}
-                className={
-                  result.recommendedSize === row.size ? "bg-peach/45 font-bold text-chocolate" : ""
-                }
-              >
-                <td className="px-3 py-2 font-bold text-chocolate">{row.size}</td>
-                <td className="px-3 py-2">≤ {row.maxNeckCm} cm</td>
-                <td className="px-3 py-2">≤ {row.maxChestCm} cm</td>
-                <td className="px-3 py-2">≤ {row.maxBackLengthCm} cm</td>
-                <td className="px-3 py-2">≤ {row.maxWeightKg.toFixed(1)} kg</td>
+      {/* Reference Size Chart Table */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
+            {resolvedChart.isProductSpecific ? t("productChartTitle") : t("standardChartTitle")}
+          </span>
+        </div>
+        <div className="overflow-x-auto rounded-[18px] border border-chocolate/10 bg-white">
+          <table className="w-full text-start text-xs">
+            <thead className="bg-peach/70 text-chocolate">
+              <tr>
+                <th className="px-3 py-2.5 font-bold text-start">{t("colSize")}</th>
+                {showNeckCol && <th className="px-3 py-2.5 font-bold text-start">{t("colNeck")}</th>}
+                {showChestCol && <th className="px-3 py-2.5 font-bold text-start">{t("colChest")}</th>}
+                {showBackCol && <th className="px-3 py-2.5 font-bold text-start">{t("colBack")}</th>}
+                {showWeightCol && <th className="px-3 py-2.5 font-bold text-start">{t("colWeight")}</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-chocolate/8 text-chocolate-soft">
+              {tableRows.map((row) => (
+                <tr
+                  key={row.size}
+                  className={
+                    result.recommendedSize === row.size ? "bg-peach/45 font-bold text-chocolate" : ""
+                  }
+                >
+                  <td className="px-3 py-2 font-bold text-chocolate">{row.size}</td>
+                  {showNeckCol && <td className="px-3 py-2">{row.maxNeckCm > 0 ? `≤ ${row.maxNeckCm} cm` : "—"}</td>}
+                  {showChestCol && <td className="px-3 py-2">{row.maxChestCm > 0 ? `≤ ${row.maxChestCm} cm` : "—"}</td>}
+                  {showBackCol && <td className="px-3 py-2">{row.maxBackLengthCm > 0 ? `≤ ${row.maxBackLengthCm} cm` : "—"}</td>}
+                  {showWeightCol && <td className="px-3 py-2">≤ {row.maxWeightKg.toFixed(1)} kg</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <p className="text-[11px] text-chocolate-soft/80">{t("placeholderChartNote")}</p>
     </div>
   );
 }

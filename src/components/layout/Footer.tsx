@@ -6,12 +6,29 @@ import { Instagram, MessageCircle, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
+import { getInstagramUrl } from "@/lib/env";
 import { formatKWD } from "@/lib/format/currency";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import type { ProductCategory } from "@/types/db";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 
-export function Footer({ locale }: { locale: AppLocale | string }) {
+const FOOTER_CATEGORIES: ProductCategory[] = [
+  "clothing",
+  "collars_leashes",
+  "toys",
+  "bowls_feeders",
+  "beds_grooming",
+  "accessories",
+];
+
+export function Footer({
+  locale,
+  categoryCounts,
+}: {
+  locale: AppLocale | string;
+  categoryCounts?: Partial<Record<ProductCategory, number>>;
+}) {
   const t = useTranslations("footer");
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
@@ -21,6 +38,10 @@ export function Footer({ locale }: { locale: AppLocale | string }) {
 
   const freeThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
   const whatsappUrl = buildWhatsAppUrl(locale);
+  const instagramUrl = getInstagramUrl();
+  const visibleCategories = categoryCounts
+    ? FOOTER_CATEGORIES.filter((cat) => (categoryCounts[cat] ?? 0) > 0)
+    : FOOTER_CATEGORIES;
 
   const handleSubscribe = (e: FormEvent) => {
     e.preventDefault();
@@ -64,13 +85,17 @@ export function Footer({ locale }: { locale: AppLocale | string }) {
                 <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t("whatsappCta")}</span>
               </a>
-              <a
-                href="#instagram"
-                aria-label="Instagram"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-chocolate shadow-paw-soft hover:bg-blush/40"
-              >
-                <Instagram className="h-4 w-4" aria-hidden="true" />
-              </a>
+              {instagramUrl && (
+                <a
+                  href={instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-chocolate shadow-paw-soft hover:bg-blush/40"
+                >
+                  <Instagram className="h-4 w-4" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </div>
 
@@ -80,34 +105,26 @@ export function Footer({ locale }: { locale: AppLocale | string }) {
               {t("shopLinksTitle")}
             </h3>
             <ul className="mt-3.5 flex flex-col gap-2 text-sm text-chocolate-soft">
-              <li>
-                <Link href="/shop/clothing" className="hover:text-chocolate">
-                  {tNav("categories.clothing")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop/collars_leashes" className="hover:text-chocolate">
-                  {tNav("categories.collars_leashes")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop/toys" className="hover:text-chocolate">
-                  {tNav("categories.toys")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop/bowls_feeders" className="hover:text-chocolate">
-                  {tNav("categories.bowls_feeders")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop/beds_grooming" className="hover:text-chocolate">
-                  {tNav("categories.beds_grooming")}
-                </Link>
-              </li>
+              {visibleCategories.map((cat) => (
+                <li key={cat}>
+                  <Link href={`/shop/${cat}`} className="hover:text-chocolate">
+                    {tNav(`categories.${cat}`)}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <Link href="/size-guide" className="hover:text-chocolate">
                   {tNav("sizeGuide")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/care-corner" className="hover:text-chocolate">
+                  {t("careCornerLink")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/vip" className="hover:text-chocolate">
+                  {t("vipLink")}
                 </Link>
               </li>
               {process.env.NODE_ENV === "development" && (
@@ -120,15 +137,37 @@ export function Footer({ locale }: { locale: AppLocale | string }) {
             </ul>
           </div>
 
-          {/* Kuwait Delivery & Payments */}
+          {/* Customer Care, Legal & Payments */}
           <div className="text-start">
             <h3 className="font-display text-base font-bold text-chocolate">
-              {t("deliveryTitle")}
+              {t("supportLinksTitle")}
             </h3>
-            <p className="mt-3.5 text-sm leading-relaxed text-chocolate-soft">
+            <ul className="mt-3.5 flex flex-col gap-2 text-sm text-chocolate-soft">
+              <li>
+                <Link href="/shipping" className="hover:text-chocolate">
+                  {t("shippingLink")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/returns" className="hover:text-chocolate">
+                  {t("returnsLink")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-chocolate">
+                  {t("termsLink")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="hover:text-chocolate">
+                  {t("privacyLink")}
+                </Link>
+              </li>
+            </ul>
+            <p className="mt-4 text-xs leading-relaxed text-chocolate-soft">
               {t("deliveryBody", { amount: freeThreshold })}
             </p>
-            <h4 className="mt-5 text-xs font-bold uppercase tracking-wider text-chocolate">
+            <h4 className="mt-4 text-xs font-bold uppercase tracking-wider text-chocolate">
               {t("paymentsTitle")}
             </h4>
             <div className="mt-2.5 flex flex-wrap gap-2">

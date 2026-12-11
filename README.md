@@ -18,6 +18,8 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — your Supabase anon/public key
    - `NEXT_PUBLIC_WHATSAPP_NUMBER` — digits only with country code (e.g. `965XXXXXXXX`)
    - `NEXT_PUBLIC_SITE_URL` — optional (defaults to `http://localhost:3000`)
+   - `NEXT_PUBLIC_SHOW_DEMO` — optional (`false` by default; set `"true"` only in local/staging preview to display placeholder-image demo items and demo badges)
+   - `NEXT_PUBLIC_INSTAGRAM_URL` — optional public Instagram profile URL (icon stays hidden when unset)
 
 > **Security note:** `.env.local` is git-ignored. Never prefix server secrets (`SUPABASE_SERVICE_ROLE_KEY`, payment keys) with `NEXT_PUBLIC_`.
 
@@ -31,6 +33,7 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - [`supabase/migrations/0004_commerce.sql`](./supabase/migrations/0004_commerce.sql) — `store_credit_ledger`, `create_order` RPC, `validate_coupon` RPC, `my_orders` RPC, and `get_order_public` RPC.
    - [`supabase/migrations/0005_growth.sql`](./supabase/migrations/0005_growth.sql) — pet photo storage policy, `submit_review` RPC, `referrals` + delivered-order credit trigger, `admin_generate_birthday_coupons` RPC, and `care_articles` table + 3 seeded bilingual guides.
    - [`supabase/migrations/0006_grants_and_hardening.sql`](./supabase/migrations/0006_grants_and_hardening.sql) — baseline `public` schema, table, and sequence grants for `anon` and `authenticated` (with RLS remaining the strict row-level boundary).
+   - [`supabase/migrations/0007_launch_readiness.sql`](./supabase/migrations/0007_launch_readiness.sql) — `product_rating_summary` SQL view over approved reviews, `products.size_chart` column, and category-flexible `product_variants.size` constraint.
 3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
    ```sql
    UPDATE auth.users

@@ -6,6 +6,7 @@ import {
   queryCatalogProducts,
   type CatalogSort,
 } from "@/lib/supabase/catalog";
+import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import type { ProductCategory, ProductSize } from "@/types/db";
 import { CatalogClient } from "@/components/product/CatalogClient";
 
@@ -22,8 +23,12 @@ export async function generateMetadata({
   params: Promise<{ locale: string; pet: string }>;
 }): Promise<Metadata> {
   const { locale, pet } = await params;
+  const petType = PET_SLUG_TO_TYPE[pet];
+  const counts = await getActiveCatalogCounts();
+  const isEmpty = !petType || (counts.pets[petType] ?? 0) === 0;
   return {
     title: pet.replace(/-/g, " "),
+    ...(isEmpty ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: `/${locale}/pets/${pet}`,
       languages: {
@@ -62,20 +67,23 @@ export default async function PetCategoryPage({
   const q = readSingle(sp, "q");
   const sort = (readSingle(sp, "sort") as CatalogSort | undefined) ?? "featured";
 
-  const initialResult = await queryCatalogProducts({
-    pet: petType,
-    category,
-    size,
-    color,
-    maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
-    onlyNew,
-    onlyBestSeller,
-    onlySale,
-    q,
-    sort,
-    page: 1,
-    limit: 8,
-  });
+  const [initialResult, counts] = await Promise.all([
+    queryCatalogProducts({
+      pet: petType,
+      category,
+      size,
+      color,
+      maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
+      onlyNew,
+      onlyBestSeller,
+      onlySale,
+      q,
+      sort,
+      page: 1,
+      limit: 8,
+    }),
+    getActiveCatalogCounts(),
+  ]);
 
   return (
     <CatalogClient
@@ -83,6 +91,7 @@ export default async function PetCategoryPage({
       title={tNav(`pets.${petType}`)}
       subtitle={tNav(`petsDesc.${petType}`)}
       initialResult={initialResult}
+      counts={counts}
       initialParams={{
         pet: petType,
         category,

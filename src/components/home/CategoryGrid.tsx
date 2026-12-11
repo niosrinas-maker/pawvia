@@ -1,6 +1,7 @@
 import { Shirt, Ribbon, Bone, Utensils, BedDouble, Sparkles, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import type { ProductCategory } from "@/types/db";
 
 const CATEGORIES = [
   { key: "clothing", icon: Shirt, accent: "bg-peach" },
@@ -11,9 +12,21 @@ const CATEGORIES = [
   { key: "accessories", icon: Sparkles, accent: "bg-[#F5EFE6]" },
 ] as const;
 
-export function CategoryGrid() {
+export function CategoryGrid({
+  counts,
+}: {
+  counts?: Partial<Record<ProductCategory, number>>;
+}) {
   const t = useTranslations("home");
   const tNav = useTranslations("nav");
+
+  const visibleCategories = counts
+    ? CATEGORIES.filter(({ key }) => (counts[key] ?? 0) > 0)
+    : CATEGORIES;
+
+  if (visibleCategories.length === 0) {
+    return null;
+  }
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -29,7 +42,7 @@ export function CategoryGrid() {
       </div>
 
       <div className="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        {CATEGORIES.map(({ key, icon: Icon, accent }) => (
+        {visibleCategories.map(({ key, icon: Icon, accent }) => (
           <Link
             key={key}
             href={`/shop/${key}`}

@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { resolveImageUrl } from "@/lib/images";
 import { getProductBySlug } from "@/lib/supabase/catalog";
+import { getProductRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient, createSessionServerClient } from "@/lib/supabase/server";
-import type { ReviewRow } from "@/types/db";
+import type { PetProfileRow, PetType, ProductSize, ReviewRow } from "@/types/db";
 import { isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
 import { ProductDetailClient } from "@/components/product/ProductDetailClient";
 
@@ -59,6 +60,7 @@ export default async function ProductDetailPage({
 
   let reviews: ReviewRow[] = [];
   let isSignedIn = false;
+  let matchedPet: { name: string; recommendedSize: ProductSize; species: PetType } | null = null;
 
   const publicSb = createPublicServerClient();
   if (publicSb) {
@@ -77,7 +79,48 @@ export default async function ProductDetailPage({
       data: { user },
     } = await sessionSb.auth.getUser();
     isSignedIn = Boolean(user);
+    if (user && product.category === "clothing") {
+      const { data: petsData } = await sessionSb
+        .from("pet_profiles")
+        .select("name, species, recommended_size")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+
+      const pets = (petsData ?? []) as unknown as Array<
+        Pick<PetProfileRow, "name" | "species" | "recommended_size">
+      >;
+      const match = pets.find(
+        (pet) =>
+          pet.recommended_size &&
+          product.pet_types.includes(pet.species) &&
+          (product.product_variants ?? []).some(
+            (v) => v.size === pet.recommended_size && v.stock_qty > 0,
+          ),
+      );
+      if (match && match.recommended_size) {
+        matchedPet = {
+          name: match.name,
+          recommendedSize: match.recommended_size,
+          species: match.species,
+        };
+      }
+    }
   }
+
+  // Single source of truth for ratings: SQL view product_rating_summary
+  const ratingMap = await getProductRatingSummaries([product.id]);
+  const ratingSummary =
+    product.rating_summary ??
+    ratingMap[product.id] ??
+    (reviews.length > 0
+      ? {
+          product_id: product.id,
+          avg_rating: Number(
+            (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1),
+          ),
+          review_count: reviews.length,
+        }
+      : null);
 
   const isArabic = locale === "ar";
   const name = isArabic ? product.name_ar : product.name_en;
@@ -93,10 +136,8 @@ export default async function ProductDetailPage({
     ? "/brand/pawvia-logo.jpg"
     : resolveImageUrl(product.images.main);
 
-  const avgRating =
-    reviews.length > 0
-      ? Number((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1))
-      : null;
+  const reviewCount = ratingSummary?.review_count ?? 0;
+  const avgRating = reviewCount >= 1 && ratingSummary ? ratingSummary.avg_rating : null;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -105,12 +146,12 @@ export default async function ProductDetailPage({
     description,
     sku: product.sku,
     image: imagePath.startsWith("http") ? imagePath : `${siteUrl}${imagePath}`,
-    ...(avgRating !== null
+    ...(avgRating !== null && reviewCount >= 1
       ? {
           aggregateRating: {
             "@type": "AggregateRating",
             ratingValue: avgRating,
-            reviewCount: reviews.length,
+            reviewCount,
           },
         }
       : {}),
@@ -135,6 +176,8 @@ export default async function ProductDetailPage({
         bundlePartners={bundlePartners}
         relatedProducts={relatedProducts}
         reviews={reviews}
+        ratingSummary={ratingSummary}
+        matchedPet={matchedPet}
         isSignedIn={isSignedIn}
         locale={locale}
       />

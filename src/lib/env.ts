@@ -60,6 +60,22 @@ export function validatePublicEnv(): EnvValidationResult {
   };
 }
 
+/**
+ * Launch flag controlling whether placeholder-image demo items & demo badges appear.
+ * Defaults to false when unset or anything other than "true".
+ */
+export function shouldShowDemoContent(): boolean {
+  return process.env.NEXT_PUBLIC_SHOW_DEMO === "true";
+}
+
+/**
+ * Returns configured Instagram profile URL or null if unset/blank.
+ */
+export function getInstagramUrl(): string | null {
+  const url = process.env.NEXT_PUBLIC_INSTAGRAM_URL?.trim();
+  return url ? url : null;
+}
+
 export function getPublicEnv(): PublicEnv {
   const result = validatePublicEnv();
   if (!result.ok || !result.data) {

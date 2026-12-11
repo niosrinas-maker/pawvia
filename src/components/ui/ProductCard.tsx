@@ -7,8 +7,9 @@ import { Link } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
 import { resolveImageUrl } from "@/lib/images";
+import { getCategoryVariantSchema } from "@/lib/variants";
 import { useShopStore } from "@/store/shop";
-import type { ProductSize, ProductVariantRow, ProductWithVariants } from "@/types/db";
+import type { ProductVariantRow, ProductWithVariants } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
@@ -30,8 +31,8 @@ export interface ProductCardProps {
 export function ProductCard({
   product,
   locale,
-  rating = 4.9,
-  reviewCount = 12,
+  rating,
+  reviewCount,
   className,
 }: ProductCardProps) {
   const t = useTranslations("product");
@@ -44,6 +45,9 @@ export function ProductCard({
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
+  const resolvedReviewCount = reviewCount ?? product.rating_summary?.review_count ?? 0;
+  const resolvedRating = rating ?? product.rating_summary?.avg_rating ?? 0;
+
   const isArabic = locale === "ar";
   const name = isArabic ? product.name_ar : product.name_en;
   const isWishlisted = wishlistIds.includes(product.id);
@@ -51,9 +55,7 @@ export function ProductCard({
   const defaultVariant = variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
 
   const [selectedColor, setSelectedColor] = useState<string>(defaultVariant?.color_hex ?? "");
-  const [selectedSize, setSelectedSize] = useState<ProductSize | "">(
-    defaultVariant?.size ?? "",
-  );
+  const [selectedSize, setSelectedSize] = useState<string>(defaultVariant?.size ?? "");
 
   const totalStock = variants.reduce((sum, v) => sum + v.stock_qty, 0);
   const hasLowStock =
@@ -187,27 +189,33 @@ export function ProductCard({
         </div>
 
         <div className="flex flex-1 flex-col gap-2.5 px-1.5 pt-3.5 pb-1">
-          <div className="flex items-center justify-between gap-2">
-            <RatingStars
-              rating={rating}
-              count={reviewCount}
-              ariaLabel={t("ratingLabel", { rating })}
-            />
-            {uniqueColors.length > 0 && (
-              <div className="flex items-center gap-1">
-                {uniqueColors.map((v) => (
-                  <Swatch
-                    key={v.id}
-                    colorHex={v.color_hex}
-                    label={v.color_name}
-                    size="sm"
-                    selected={selectedColor === v.color_hex}
-                    onClick={() => setSelectedColor(v.color_hex)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          {(resolvedReviewCount >= 1 || uniqueColors.length > 0) && (
+            <div className="flex items-center justify-between gap-2">
+              {resolvedReviewCount >= 1 ? (
+                <RatingStars
+                  rating={resolvedRating}
+                  count={resolvedReviewCount}
+                  ariaLabel={t("ratingLabel", { rating: resolvedRating })}
+                />
+              ) : (
+                <span />
+              )}
+              {uniqueColors.length > 0 && (
+                <div className="flex items-center gap-1">
+                  {uniqueColors.map((v) => (
+                    <Swatch
+                      key={v.id}
+                      colorHex={v.color_hex}
+                      label={v.color_name}
+                      size="sm"
+                      selected={selectedColor === v.color_hex}
+                      onClick={() => setSelectedColor(v.color_hex)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <Link
             href={`/product/${product.slug}`}
@@ -216,9 +224,11 @@ export function ProductCard({
             {name}
           </Link>
 
-          {variants.length > 0 && (
+          {variants.length > 1 && (
             <p className="text-xs text-chocolate-soft text-start">
-              {t("sizesLabel")}{" "}
+              {isArabic
+                ? `${getCategoryVariantSchema(product.category).optionLabelAr}:`
+                : `${getCategoryVariantSchema(product.category).optionLabelEn}:`}{" "}
               <span className="font-semibold text-chocolate">
                 {Array.from(
                   new Set(variants.filter((v) => v.stock_qty > 0).map((v) => v.size)),
@@ -237,7 +247,7 @@ export function ProductCard({
               variant="secondary"
               size="sm"
               onClick={() => {
-                if (variants.length === 0) {
+                if (variants.length <= 1) {
                   handleConfirmQuickAdd();
                 } else {
                   setQuickAddOpen(true);
@@ -297,36 +307,50 @@ export function ProductCard({
             </div>
           )}
 
-          {availableSizesForColor.length > 0 && (
-            <div>
+          {availableSizesForColor.length > 0 &&
+            !(
+              availableSizesForColor.length === 1 &&
+              (availableSizesForColor[0]?.size === "One Size" ||
+                availableSizesForColor[0]?.size === "Adjustable (One Size)")
+            ) && (
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
-                {t("sizeLabel")}
+                {isArabic
+                  ? getCategoryVariantSchema(product.category).optionLabelAr
+                  : getCategoryVariantSchema(product.category).optionLabelEn}
               </p>
-              <div className="flex flex-wrap gap-2">
-                {availableSizesForColor.map((v) => {
-                  const isOut = v.stock_qty <= 0;
-                  const active = chosenVariant?.id === v.id;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      disabled={isOut}
-                      onClick={() => setSelectedSize(v.size)}
-                      className={cn(
-                        "rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer",
-                        active
-                          ? "border-chocolate bg-chocolate text-cream"
-                          : "border-chocolate/15 bg-peach/50 text-chocolate hover:bg-peach",
-                        isOut && "cursor-not-allowed opacity-40 line-through",
-                      )}
-                    >
-                      {v.size}
-                    </button>
-                  );
-                })}
+            )}
+          {availableSizesForColor.length > 0 &&
+            !(
+              availableSizesForColor.length === 1 &&
+              (availableSizesForColor[0]?.size === "One Size" ||
+                availableSizesForColor[0]?.size === "Adjustable (One Size)")
+            ) && (
+              <div>
+                <div className="flex flex-wrap gap-2">
+                  {availableSizesForColor.map((v) => {
+                    const isOut = v.stock_qty <= 0;
+                    const active = chosenVariant?.id === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        disabled={isOut}
+                        onClick={() => setSelectedSize(v.size)}
+                        className={cn(
+                          "rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer",
+                          active
+                            ? "border-chocolate bg-chocolate text-cream"
+                            : "border-chocolate/15 bg-peach/50 text-chocolate hover:bg-peach",
+                          isOut && "cursor-not-allowed opacity-40 line-through",
+                        )}
+                      >
+                        {v.size}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
           <Button
             variant="primary"

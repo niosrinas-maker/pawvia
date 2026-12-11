@@ -7,6 +7,7 @@ import { Cairo, Fredoka, Nunito, Pacifico, Tajawal } from "next/font/google";
 import { routing } from "@/i18n/routing";
 import { validatePublicEnv } from "@/lib/env";
 import { getActiveBanner } from "@/lib/supabase/banners";
+import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -99,9 +100,10 @@ export default async function StoreLocaleLayout({
   }
 
   setRequestLocale(locale);
-  const [messages, announcementBanner] = await Promise.all([
+  const [messages, announcementBanner, counts] = await Promise.all([
     getMessages(),
     getActiveBanner("announcement"),
+    getActiveCatalogCounts(),
   ]);
   const isArabic = locale === "ar";
   const envCheck = validatePublicEnv();
@@ -133,13 +135,13 @@ export default async function StoreLocaleLayout({
           </a>
 
           <AnnouncementBar locale={locale} banner={announcementBanner} />
-          <Header locale={locale} />
+          <Header locale={locale} counts={counts} />
 
           <div id="main-content" className="min-h-[65vh]">
             {envCheck.ok ? children : <SetupErrorScreen envResult={envCheck} />}
           </div>
 
-          <Footer locale={locale} />
+          <Footer locale={locale} categoryCounts={counts.categories} />
           <CartDrawer locale={locale} />
           <WhatsAppFloat locale={locale} />
           <ToastViewport />

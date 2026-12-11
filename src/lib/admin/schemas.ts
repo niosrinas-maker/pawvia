@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ProductAnimationConfig } from "@/types/db";
+import type { ProductAnimationConfig, ProductSize } from "@/types/db";
 
 export const DEFAULT_ANIMATION_CONFIG: ProductAnimationConfig = {
   version: 1,
@@ -58,9 +58,29 @@ export const productImagesSchema = z.object({
   lifestyle: z.array(imageEntrySchema).optional(),
 });
 
+const sizeChartEntrySchema = z
+  .object({
+    neck_cm: z.number().min(0).max(200).nullable().optional(),
+    chest_cm: z.number().min(0).max(250).nullable().optional(),
+    back_length_cm: z.number().min(0).max(250).nullable().optional(),
+  })
+  .optional();
+
+export const productSizeChartSchema = z
+  .object({
+    XS: sizeChartEntrySchema,
+    S: sizeChartEntrySchema,
+    M: sizeChartEntrySchema,
+    L: sizeChartEntrySchema,
+    XL: sizeChartEntrySchema,
+  })
+  .partial();
+
+export type AdminSizeChartInput = Partial<Record<ProductSize, { neck_cm?: number | null; chest_cm?: number | null; back_length_cm?: number | null }>>;
+
 export const variantFormSchema = z.object({
   id: z.string().uuid().optional(),
-  size: z.enum(["XS", "S", "M", "L", "XL"]),
+  size: z.string().trim().min(1, "Option is required").max(40, "Option too long"),
   color_name: z.string().trim().min(1, "Color name is required"),
   color_hex: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Valid hex color required"),
   stock_qty: z.number().int().min(0, "Stock must be >= 0"),
@@ -97,6 +117,7 @@ export const productFormSchema = z
     images: productImagesSchema,
     model_3d_url: z.string().trim().nullable(),
     animation_config: animationConfigSchema,
+    size_chart: productSizeChartSchema.nullable().optional(),
     tags: z.array(z.string().trim()).default([]),
     bundle_with: z.array(z.string().uuid()).default([]),
     bundle_discount_percent: z.number().int().min(0).max(90).default(15),

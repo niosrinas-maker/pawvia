@@ -22,8 +22,28 @@ function makeVariants(
   }));
 }
 
-function variantUuid(productSuffix: string, sizeIndex: number): string {
-  return `21111111-1111-4111-8111-${productSuffix}${String(sizeIndex).padStart(2, "0")}`;
+function variantUuid(productSuffix: string, optionIndex: number): string {
+  return `21111111-1111-4111-8111-${productSuffix}${String(optionIndex).padStart(2, "0")}`;
+}
+
+function buildOptionVariants(
+  productId: string,
+  productSuffix: string,
+  skuPrefix: string,
+  colorName: string,
+  colorHex: string,
+  options: Array<{ size: string; stock: number }>,
+): ProductVariantRow[] {
+  return options.map((opt, idx) => ({
+    id: variantUuid(productSuffix, idx + 1),
+    product_id: productId,
+    size: opt.size,
+    color_name: colorName,
+    color_hex: colorHex,
+    stock_qty: opt.stock,
+    sku: `${skuPrefix}-${String(idx + 1).padStart(2, "0")}`,
+    low_stock_threshold: 3,
+  }));
 }
 
 function buildSizeVariants(
@@ -47,7 +67,6 @@ function buildSizeVariants(
   }));
 }
 
-// Unused helper lint prevention — keep buildSizeVariants clean
 void makeVariants;
 
 /**
@@ -80,6 +99,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
       ],
     },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "turntable",
@@ -127,6 +153,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
       lifestyle: [{ url: "/demo/pink-bow-collage.jpg", crop: { x: 0.0, y: 0.0, w: 0.588, h: 1.0 } }],
     },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "flip_reveal",
@@ -179,6 +212,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
       ],
     },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "tilt_parallax",
@@ -221,6 +261,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-PAWTAG-004",
     images: { main: "placeholder://collars_leashes" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "sparkle_aura",
@@ -238,13 +285,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-04T10:00:00Z",
     updated_at: "2026-12-04T10:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111104",
       "1111111104",
       "PWV-PAWTAG-004",
       "Blush Pink",
       "#F299A9",
-      { XS: 10, S: 12, M: 8, L: 4, XL: 2 },
+      [{ size: "Adjustable (One Size)", stock: 12 }],
     ),
   },
   {
@@ -263,6 +310,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-HARNESS-005",
     images: { main: "placeholder://collars_leashes" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -280,13 +334,17 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-04T11:00:00Z",
     updated_at: "2026-12-04T11:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111105",
       "1111111105",
       "PWV-HARNESS-005",
       "Cocoa Brown",
       "#4A271B",
-      { XS: 4, S: 8, M: 9, L: 6, XL: 3 },
+      [
+        { size: "S (25–35 cm)", stock: 8 },
+        { size: "M (35–45 cm)", stock: 9 },
+        { size: "L (45–55 cm)", stock: 6 },
+      ],
     ),
   },
   {
@@ -305,6 +363,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-CATCOL-006",
     images: { main: "placeholder://collars_leashes" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -322,13 +387,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-04T12:00:00Z",
     updated_at: "2026-12-04T12:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111106",
       "1111111106",
       "PWV-CATCOL-006",
       "Rose Berry",
       "#D9566E",
-      { XS: 14, S: 10, M: 6, L: 0, XL: 0 },
+      [{ size: "Adjustable (One Size)", stock: 14 }],
     ),
   },
   {
@@ -347,6 +412,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-BONE-007",
     images: { main: "placeholder://toys" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -364,13 +436,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-05T10:00:00Z",
     updated_at: "2026-12-05T10:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111107",
       "1111111107",
       "PWV-BONE-007",
       "Warm Cream",
       "#F5E4D3",
-      { XS: 8, S: 12, M: 10, L: 4, XL: 2 },
+      [{ size: "One Size", stock: 12 }],
     ),
   },
   {
@@ -389,6 +461,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-ROPE-008",
     images: { main: "placeholder://toys" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -406,13 +485,16 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-05T11:00:00Z",
     updated_at: "2026-12-05T11:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111108",
       "1111111108",
       "PWV-ROPE-008",
       "Sand & Blush",
       "#D99B8C",
-      { XS: 5, S: 10, M: 12, L: 7, XL: 4 },
+      [
+        { size: "Standard", stock: 10 },
+        { size: "Large", stock: 7 },
+      ],
     ),
   },
   {
@@ -431,6 +513,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-BOWL-009",
     images: { main: "placeholder://bowls_feeders" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -448,13 +537,16 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-05T12:00:00Z",
     updated_at: "2026-12-05T12:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111109",
       "1111111109",
       "PWV-BOWL-009",
       "Peach Glaze",
       "#FDE8E4",
-      { XS: 6, S: 9, M: 7, L: 4, XL: 2 },
+      [
+        { size: "350ml", stock: 9 },
+        { size: "650ml", stock: 7 },
+      ],
     ),
   },
   {
@@ -473,6 +565,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-FEEDER-010",
     images: { main: "placeholder://bowls_feeders" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -490,13 +589,17 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-06T10:00:00Z",
     updated_at: "2026-12-06T10:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111110",
       "1111111110",
       "PWV-FEEDER-010",
       "Slate Grey",
       "#8B8D94",
-      { XS: 4, S: 8, M: 8, L: 5, XL: 3 },
+      [
+        { size: "250ml", stock: 8 },
+        { size: "500ml", stock: 8 },
+        { size: "750ml", stock: 5 },
+      ],
     ),
   },
   {
@@ -515,6 +618,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-BED-011",
     images: { main: "placeholder://beds_grooming" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -532,13 +642,17 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-06T11:00:00Z",
     updated_at: "2026-12-06T11:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111111",
       "1111111111",
       "PWV-BED-011",
       "Soft Oat",
       "#EADBC8",
-      { XS: 3, S: 5, M: 6, L: 4, XL: 2 },
+      [
+        { size: "55 cm", stock: 5 },
+        { size: "75 cm", stock: 6 },
+        { size: "90 cm", stock: 4 },
+      ],
     ),
   },
   {
@@ -557,6 +671,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     sku: "PWV-BRUSH-012",
     images: { main: "placeholder://beds_grooming" },
     model_3d_url: null,
+    size_chart: {
+      XS: { neck_cm: 22, chest_cm: 31, back_length_cm: 21 },
+      S: { neck_cm: 26, chest_cm: 37, back_length_cm: 26 },
+      M: { neck_cm: 30, chest_cm: 43, back_length_cm: 31 },
+      L: { neck_cm: 34, chest_cm: 49, back_length_cm: 36 },
+      XL: { neck_cm: 38, chest_cm: 55, back_length_cm: 41 },
+    },
     animation_config: {
       version: 1,
       preset: "levitation",
@@ -574,13 +695,13 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     is_active: true,
     created_at: "2026-12-06T12:00:00Z",
     updated_at: "2026-12-06T12:00:00Z",
-    product_variants: buildSizeVariants(
+    product_variants: buildOptionVariants(
       "11111111-1111-4111-8111-111111111112",
       "1111111112",
       "PWV-BRUSH-012",
       "Blush Pink",
       "#F299A9",
-      { XS: 8, S: 10, M: 8, L: 0, XL: 0 },
+      [{ size: "One Size", stock: 10 }],
     ),
   },
 ];

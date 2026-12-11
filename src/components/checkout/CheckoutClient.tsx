@@ -714,14 +714,40 @@ export function CheckoutClient({
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-chocolate-soft">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-chocolate-soft leading-relaxed">
               <input
                 type="checkbox"
                 checked={termsAccepted}
                 onChange={(e) => setTermsAccepted(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-chocolate"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-chocolate"
               />
-              <span>{t("termsLabel")}</span>
+              <span>
+                {t("termsPrefix")}{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  className="font-semibold text-chocolate underline hover:text-blush-deep"
+                >
+                  {t("termsLinkText")}
+                </Link>
+                ,{" "}
+                <Link
+                  href="/returns"
+                  target="_blank"
+                  className="font-semibold text-chocolate underline hover:text-blush-deep"
+                >
+                  {t("returnsLinkText")}
+                </Link>{" "}
+                {t("termsAnd")}{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  className="font-semibold text-chocolate underline hover:text-blush-deep"
+                >
+                  {t("privacyLinkText")}
+                </Link>
+                .
+              </span>
             </label>
 
             {errorMsg && (

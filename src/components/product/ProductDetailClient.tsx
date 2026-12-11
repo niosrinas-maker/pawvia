@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Heart,
@@ -16,12 +16,20 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
+import { shouldShowDemoContent } from "@/lib/env";
 import { formatKWD } from "@/lib/format/currency";
 import { resolveImageUrl } from "@/lib/images";
 import type { GarmentType, SizeGuideSpecies } from "@/lib/size-guide";
+import { getCategoryVariantSchema } from "@/lib/variants";
 import { buildProductWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
-import type { ProductSize, ProductWithVariants, ReviewRow } from "@/types/db";
+import type {
+  PetType,
+  ProductRatingSummary,
+  ProductSize,
+  ProductWithVariants,
+  ReviewRow,
+} from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
@@ -47,6 +55,8 @@ interface ProductDetailClientProps {
   bundlePartners: ProductWithVariants[];
   relatedProducts: ProductWithVariants[];
   reviews?: ReviewRow[];
+  ratingSummary?: ProductRatingSummary | null;
+  matchedPet?: { name: string; recommendedSize: ProductSize; species: PetType } | null;
   isSignedIn?: boolean;
   locale: AppLocale | string;
 }
@@ -56,6 +66,8 @@ export function ProductDetailClient({
   bundlePartners,
   relatedProducts,
   reviews = [],
+  ratingSummary = null,
+  matchedPet = null,
   isSignedIn = false,
   locale,
 }: ProductDetailClientProps) {
@@ -82,14 +94,21 @@ export function ProductDetailClient({
     [product.product_variants],
   );
   const defaultVariant = variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
+  const optionSchema = getCategoryVariantSchema(product.category);
+  const isClothing = product.category === "clothing";
+  const initialPreselectedSize = isClothing
+    ? matchedPet &&
+      variants.some((v) => v.size === matchedPet.recommendedSize && v.stock_qty > 0)
+      ? matchedPet.recommendedSize
+      : ""
+    : (defaultVariant?.size ?? "");
 
   const [selectedColor, setSelectedColor] = useState<string>(defaultVariant?.color_hex ?? "");
-  const [selectedSize, setSelectedSize] = useState<ProductSize | "">(
-    defaultVariant?.size ?? "",
-  );
+  const [selectedSize, setSelectedSize] = useState<string>(initialPreselectedSize);
   const [quantity, setQuantity] = useState<number>(1);
   const [sizeDrawerOpen, setSizeDrawerOpen] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<"desc" | "care" | "delivery">("desc");
+  const sizeChipsRef = useRef<HTMLDivElement>(null);
 
   const uniqueColors = useMemo(
     () => Array.from(new Map(variants.map((v) => [v.color_hex, v])).values()),
@@ -101,13 +120,22 @@ export function ProductDetailClient({
     [variants, selectedColor],
   );
 
+  const singleOptionOnly =
+    variants.length <= 1 ||
+    (variantsForColor.length === 1 &&
+      (variantsForColor[0]?.size === "One Size" ||
+        variantsForColor[0]?.size === "Adjustable (One Size)"));
+  const requiresExplicitSize = isClothing && !singleOptionOnly && variantsForColor.length > 1;
+
   const selectedVariant =
     variantsForColor.find((v) => v.size === selectedSize) ??
-    variantsForColor.find((v) => v.stock_qty > 0) ??
-    defaultVariant;
+    (requiresExplicitSize ? null : (variantsForColor.find((v) => v.stock_qty > 0) ?? defaultVariant));
 
+  const needsSizeSelection = requiresExplicitSize && !selectedVariant;
   const maxStock = selectedVariant ? Math.max(1, selectedVariant.stock_qty) : 10;
-  const isOutOfStock = selectedVariant ? selectedVariant.stock_qty <= 0 : false;
+  const isOutOfStock = selectedVariant
+    ? selectedVariant.stock_qty <= 0
+    : variantsForColor.length > 0 && variantsForColor.every((v) => v.stock_qty <= 0);
   const isLowStock =
     selectedVariant !== null &&
     selectedVariant.stock_qty > 0 &&
@@ -150,6 +178,14 @@ export function ProductDetailClient({
   });
 
   const handleAddToCart = () => {
+    if (needsSizeSelection) {
+      sizeChipsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const firstChip = sizeChipsRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])");
+      firstChip?.focus();
+      return;
+    }
+    if (!selectedVariant && variants.length > 0) return;
+
     addToCart(
       {
         productId: product.id,
@@ -226,7 +262,12 @@ export function ProductDetailClient({
         {/* End side: Details & Actions */}
         <div className="space-y-6 text-start lg:col-span-6">
           <div className="flex flex-wrap items-center gap-2">
-            {isDemo && <Badge variant="neutral">{tCommon("demoBadge")}</Badge>}
+            {shouldShowDemoContent() && isDemo && (
+              <Badge variant="neutral">{tCommon("demoBadge")}</Badge>
+            )}
+            {matchedPet && (
+              <Badge variant="success">{tProduct("fitsPet", { name: matchedPet.name })}</Badge>
+            )}
             {hasSale && (
               <Badge variant="sale">
                 {percentSaved > 0 ? `-${percentSaved}%` : tProduct("sale")}
@@ -246,7 +287,22 @@ export function ProductDetailClient({
               {name}
             </h1>
             <div className="mt-3 flex flex-wrap items-center gap-4">
-              <RatingStars rating={4.9} count={18} />
+              {ratingSummary && ratingSummary.review_count >= 1 ? (
+                <a href="#reviews" className="hover:opacity-85">
+                  <RatingStars
+                    rating={ratingSummary.avg_rating}
+                    count={ratingSummary.review_count}
+                    ariaLabel={tProduct("ratingLabel", { rating: ratingSummary.avg_rating })}
+                  />
+                </a>
+              ) : (
+                <a
+                  href="#reviews"
+                  className="text-xs font-bold text-blush-deep underline-offset-2 hover:underline"
+                >
+                  {t("beFirstReview")}
+                </a>
+              )}
               <span className="text-xs font-medium text-chocolate-soft">
                 SKU: {selectedVariant?.sku ?? product.sku}
               </span>
@@ -288,13 +344,15 @@ export function ProductDetailClient({
             </div>
           )}
 
-          {/* Size Chips + Size Guide Link */}
-          {variantsForColor.length > 0 && (
+          {/* Option Chips + Size Guide Link (hidden when product has only 1 variant) */}
+          {!singleOptionOnly && variantsForColor.length > 0 ? (
             <div>
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
-                  {tProduct("sizeLabel")}:{" "}
-                  <span className="text-chocolate">{selectedVariant?.size ?? ""}</span>
+                  {isArabic ? optionSchema.optionLabelAr : optionSchema.optionLabelEn}:{" "}
+                  <span className="text-chocolate">
+                    {selectedVariant?.size ?? (needsSizeSelection ? t("chooseSizeHint") : "")}
+                  </span>
                 </p>
 
                 {showSizeGuide && (
@@ -309,7 +367,7 @@ export function ProductDetailClient({
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-2.5">
+              <div ref={sizeChipsRef} className="flex flex-wrap gap-2.5">
                 {variantsForColor.map((v) => {
                   const out = v.stock_qty <= 0;
                   const active = selectedVariant?.id === v.id;
@@ -318,6 +376,7 @@ export function ProductDetailClient({
                       key={v.id}
                       type="button"
                       disabled={out}
+                      aria-pressed={active}
                       onClick={() => {
                         setSelectedSize(v.size);
                         setQuantity(1);
@@ -336,6 +395,19 @@ export function ProductDetailClient({
                 })}
               </div>
             </div>
+          ) : (
+            showSizeGuide && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSizeDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline cursor-pointer"
+                >
+                  <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t("openSizeGuide")}</span>
+                </button>
+              </div>
+            )
           )}
 
           {/* Quantity + Add to Cart + Wishlist + WhatsApp */}
@@ -367,11 +439,21 @@ export function ProductDetailClient({
                 variant="primary"
                 size="lg"
                 disabled={isOutOfStock}
+                aria-disabled={isOutOfStock || needsSizeSelection}
                 onClick={handleAddToCart}
-                className="flex-1 min-w-[200px]"
+                className={cn(
+                  "flex-1 min-w-[200px]",
+                  needsSizeSelection && !isOutOfStock && "opacity-60 hover:bg-chocolate active:scale-100",
+                )}
               >
                 <ShoppingBag className="h-4.5 w-4.5" aria-hidden="true" />
-                <span>{isOutOfStock ? tProduct("outOfStock") : tProduct("addToCart")}</span>
+                <span>
+                  {isOutOfStock
+                    ? tProduct("outOfStock")
+                    : needsSizeSelection
+                      ? tProduct("selectSizeCta")
+                      : tProduct("addToCart")}
+                </span>
               </Button>
 
               <Button
@@ -539,11 +621,13 @@ export function ProductDetailClient({
         </section>
       )}
 
-      <ProductReviewsSection
-        productId={product.id}
-        initialReviews={reviews}
-        isSignedIn={isSignedIn}
-      />
+      <div id="reviews">
+        <ProductReviewsSection
+          productId={product.id}
+          initialReviews={reviews}
+          isSignedIn={isSignedIn}
+        />
+      </div>
 
       {/* Smart Size Guide Drawer */}
       {showSizeGuide && (
@@ -560,6 +644,7 @@ export function ProductDetailClient({
             initialSpecies={allowedSizeSpecies[0] ?? "dog"}
             allowedSpecies={allowedSizeSpecies.length > 0 ? allowedSizeSpecies : ["dog", "cat"]}
             garmentType={garmentType}
+            productSizeChart={product.size_chart}
             onSelectSize={handleSelectRecommendedSize}
           />
         </Drawer>

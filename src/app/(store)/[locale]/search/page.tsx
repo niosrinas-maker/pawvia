@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { queryCatalogProducts, type CatalogSort } from "@/lib/supabase/catalog";
+import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import type { PetType, ProductCategory, ProductSize } from "@/types/db";
 import { CatalogClient } from "@/components/product/CatalogClient";
 
@@ -19,6 +20,7 @@ export async function generateMetadata({
   const { locale } = await params;
   return {
     title: locale === "ar" ? "بحث المنتجات" : "Search",
+    robots: { index: false, follow: true },
     alternates: {
       canonical: `/${locale}/search`,
       languages: { en: "/en/search", ar: "/ar/search" },
@@ -44,15 +46,18 @@ export default async function SearchPage({
   const size = readSingle(sp, "size") as ProductSize | undefined;
   const sort = (readSingle(sp, "sort") as CatalogSort | undefined) ?? "featured";
 
-  const initialResult = await queryCatalogProducts({
-    q,
-    category,
-    pet,
-    size,
-    sort,
-    page: 1,
-    limit: 8,
-  });
+  const [initialResult, counts] = await Promise.all([
+    queryCatalogProducts({
+      q,
+      category,
+      pet,
+      size,
+      sort,
+      page: 1,
+      limit: 8,
+    }),
+    getActiveCatalogCounts(),
+  ]);
 
   return (
     <CatalogClient
@@ -60,6 +65,7 @@ export default async function SearchPage({
       title={t("searchTitle")}
       subtitle={t("searchSubtitle")}
       initialResult={initialResult}
+      counts={counts}
       initialParams={{ q, category, pet, size, sort }}
       focusSearch
     />

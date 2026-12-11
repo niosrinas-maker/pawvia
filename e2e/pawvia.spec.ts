@@ -1,33 +1,31 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Pawvia Storefront & Checkout E2E", () => {
-  test("EN & AR RTL cart, bundle discount, WhatsApp prefill, and checkout rendering", async ({
+  test("EN & AR RTL cart, no preselected clothing size, WhatsApp prefill, and checkout rendering", async ({
     page,
   }) => {
-    // 1. Add Nordic sweater + bundle partner Paw-Tag Soft Collar to cart
+    // 1. Verify no preselected size on clothing, "Select a size" focus behavior, and no fake ratings/demo copy
     await page.goto("/en/product/nordic-fair-isle-knit-sweater");
     await expect(page.getByRole("heading", { name: /Nordic Fair Isle Knit Sweater/i })).toBeVisible();
+    await expect(page.getByText(/Be the first to review/i)).toBeVisible();
+    await expect(page.getByText(/Demo Catalog/i)).toHaveCount(0);
+    await expect(page.getByText(/Demo item/i)).toHaveCount(0);
 
-    await page.getByRole("button", { name: /Add to Cart/i }).click();
+    const selectSizeBtn = page.getByRole("button", { name: /Select a size/i });
+    await expect(selectSizeBtn).toBeVisible();
+    await expect(selectSizeBtn).toHaveAttribute("aria-disabled", "true");
+    await selectSizeBtn.click({ force: true });
+    await expect(page.getByRole("button", { name: "XS", exact: true })).toBeFocused();
 
-    // Add Complete the Look partner (Paw-Tag Soft Collar)
-    const bundleSection = page
-      .getByRole("heading", { name: /Complete the Look/i })
-      .locator("..")
-      .locator("..");
-    await bundleSection.getByRole("button", { name: /Quick Add/i }).first().click();
+    await page.getByRole("button", { name: "XS", exact: true }).click();
+    const addToCartBtn = page.getByRole("button", { name: /Add to Cart/i });
+    await expect(addToCartBtn).toHaveAttribute("aria-disabled", "false");
+    await addToCartBtn.click();
 
-    // 2. Verify /en/cart shows bundle savings, free delivery progress, and WhatsApp cart link
+    // 2. Verify /en/cart shows Nordic sweater and WhatsApp cart link
     await page.goto("/en/cart");
-    await expect(page.getByText(/Bundle & Save/i)).toBeVisible();
-    await expect(page.getByText(/-0\.998 KWD/i)).toBeVisible();
-
-    if (process.env.E2E_SCREENSHOT_DIR) {
-      await page.screenshot({
-        path: `${process.env.E2E_SCREENSHOT_DIR}/phase4-en-cart.png`,
-        fullPage: true,
-      });
-    }
+    await expect(page.getByText(/Nordic Fair Isle Knit Sweater/i)).toBeVisible();
+    await expect(page.getByText(/3\.900 KWD/i).first()).toBeVisible();
 
     const waHref = await page
       .getByRole("link", { name: /Order Entire Cart via WhatsApp/i })
@@ -35,7 +33,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     expect(waHref).toContain("https://wa.me/");
     expect(decodeURIComponent(waHref ?? "")).toContain("Nordic Fair Isle Knit Sweater");
 
-    // 3. Verify RTL cart & checkout + zero floating WhatsApp overlap on checkout routes
+    // 3. Verify RTL cart & checkout + legal links & zero floating WhatsApp overlap on checkout routes
     const checkoutErrors: string[] = [];
     page.on("pageerror", (err) => checkoutErrors.push(err.message));
     page.on("console", (msg) => {
@@ -51,18 +49,67 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
     await expect(page.getByRole("heading", { name: /Kuwait Checkout/i })).toBeVisible();
     await expect(page.getByTestId("whatsapp-float")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Terms & Conditions/i }).first()).toBeVisible();
 
     await page.goto("/ar/checkout");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.getByRole("heading", { name: /إتمام الطلب في الكويت/i })).toBeVisible();
     await expect(page.getByTestId("whatsapp-float")).toHaveCount(0);
     expect(checkoutErrors).toEqual([]);
+  });
 
-    if (process.env.E2E_SCREENSHOT_DIR) {
-      await page.screenshot({
-        path: `${process.env.E2E_SCREENSHOT_DIR}/phase4-ar-checkout-rtl.png`,
-        fullPage: true,
-      });
+  test("Launch readiness: empty categories/pets hidden, noindex on empty listing, legal pages, and 390px EN/AR screenshots", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    // 1. Legal pages EN & AR render cleanly
+    for (const legalRoute of [
+      "/en/terms",
+      "/en/privacy",
+      "/en/returns",
+      "/en/shipping",
+      "/ar/terms",
+      "/ar/privacy",
+      "/ar/returns",
+      "/ar/shipping",
+    ]) {
+      const res = await page.goto(legalRoute, { waitUntil: "domcontentloaded" });
+      expect(res?.status(), legalRoute).toBe(200);
+      await expect(page.locator("article h1")).toBeVisible();
+    }
+
+    // 2. Empty pet listing returns noindex
+    await page.goto("/en/pets/birds", { waitUntil: "domcontentloaded" });
+    const robotsContent = await page.locator('meta[name="robots"]').getAttribute("content");
+    expect(robotsContent ?? "").toContain("noindex");
+
+    // 3. 390px EN & AR screenshots and assertions for Home, Shop, PDP
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const targets = [
+      { path: "/en", file: "launch-en-home-390.png" },
+      { path: "/ar", file: "launch-ar-home-390.png" },
+      { path: "/en/shop", file: "launch-en-shop-390.png" },
+      { path: "/ar/shop", file: "launch-ar-shop-390.png" },
+      { path: "/en/product/nordic-fair-isle-knit-sweater", file: "launch-en-pdp-390.png" },
+      { path: "/ar/product/nordic-fair-isle-knit-sweater", file: "launch-ar-pdp-390.png" },
+    ] as const;
+
+    for (const target of targets) {
+      await page.goto(target.path, { waitUntil: "networkidle" });
+      await expect(page.locator('a[href="#instagram"]')).toHaveCount(0);
+
+      if (target.path === "/en" || target.path === "/ar") {
+        await expect(page.locator('a[href$="/pets/birds"]')).toHaveCount(0);
+        await expect(page.locator('a[href$="/pets/small-pets"]')).toHaveCount(0);
+      }
+
+      if (process.env.E2E_SCREENSHOT_DIR) {
+        await page.screenshot({
+          path: `${process.env.E2E_SCREENSHOT_DIR}/${target.file}`,
+          fullPage: false,
+        });
+      }
     }
   });
 
@@ -324,12 +371,11 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     expect(frameStats.frames).toBe(20);
     expect(frameStats.avgMs).toBeLessThan(100);
 
-    // 2. Navigate across 3D presets 20 times to confirm clean unmount/disposal with zero errors
+    // 2. Navigate across visible 3D presets 20 times to confirm clean unmount/disposal with zero errors
     const pdpPaths = [
       "/en/product/nordic-fair-isle-knit-sweater",
       "/en/product/pink-cable-knit-pearl-bow-sweater",
       "/en/product/teddy-plush-hooded-harness-coat",
-      "/en/product/paw-tag-soft-collar",
     ];
     for (let i = 0; i < 20; i++) {
       await page.goto(pdpPaths[i % pdpPaths.length]!, { waitUntil: "domcontentloaded" });
@@ -425,6 +471,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     test.skip(!adminEmail || !adminPassword, "Set E2E_ADMIN_EMAIL & E2E_ADMIN_PASSWORD after applying migrations 0001-0005.");
 
     await page.goto("/en/product/nordic-fair-isle-knit-sweater");
+    await page.getByRole("button", { name: "XS", exact: true }).click();
     await page.getByRole("button", { name: /Add to Cart/i }).click();
     await page.goto("/en/cart");
     await page.getByPlaceholder(/PAWVIAVIP/i).fill("PAWVIAVIP");

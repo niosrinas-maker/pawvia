@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
+import type { ActiveCatalogCounts } from "@/lib/supabase/counts";
 import { useShopStore } from "@/store/shop";
 import { Drawer } from "@/components/ui/Overlay";
 import { PawviaWordmark } from "@/components/ui/PawviaWordmark";
@@ -48,7 +49,13 @@ const CATEGORY_KEYS = [
   "accessories",
 ] as const;
 
-export function Header({ locale }: { locale: AppLocale | string }) {
+export function Header({
+  locale,
+  counts,
+}: {
+  locale: AppLocale | string;
+  counts?: ActiveCatalogCounts;
+}) {
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const router = useRouter();
@@ -56,6 +63,13 @@ export function Header({ locale }: { locale: AppLocale | string }) {
   const [desktopMenu, setDesktopMenu] = useState<"pet" | "category" | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const hydrated = useIsHydrated();
+
+  const visiblePets = counts
+    ? PET_ITEMS.filter(({ key }) => (counts.pets[key] ?? 0) > 0)
+    : PET_ITEMS;
+  const visibleCategories = counts
+    ? CATEGORY_KEYS.filter((cat) => (counts.categories[cat] ?? 0) > 0)
+    : CATEGORY_KEYS;
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -94,95 +108,99 @@ export function Header({ locale }: { locale: AppLocale | string }) {
           className="hidden items-center gap-2 lg:flex"
           onMouseLeave={() => setDesktopMenu(null)}
         >
-          <div className="relative">
-            <button
-              type="button"
-              onMouseEnter={() => setDesktopMenu("pet")}
-              onClick={() => setDesktopMenu((prev) => (prev === "pet" ? null : "pet"))}
-              aria-expanded={desktopMenu === "pet"}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors cursor-pointer",
-                desktopMenu === "pet" ? "bg-peach" : "hover:bg-peach/70",
-              )}
-            >
-              <span>{tNav("shopByPet")}</span>
-              <ChevronDown
+          {visiblePets.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onMouseEnter={() => setDesktopMenu("pet")}
+                onClick={() => setDesktopMenu((prev) => (prev === "pet" ? null : "pet"))}
+                aria-expanded={desktopMenu === "pet"}
                 className={cn(
-                  "h-4 w-4 transition-transform",
-                  desktopMenu === "pet" && "rotate-180",
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors cursor-pointer",
+                  desktopMenu === "pet" ? "bg-peach" : "hover:bg-peach/70",
                 )}
-                aria-hidden="true"
-              />
-            </button>
+              >
+                <span>{tNav("shopByPet")}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform",
+                    desktopMenu === "pet" && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
 
-            {desktopMenu === "pet" && (
-              <div className="absolute top-full start-0 z-50 mt-2 w-[420px] rounded-[24px] border border-chocolate/10 bg-white p-4 shadow-paw-elevated">
-                <div className="grid grid-cols-2 gap-2.5">
-                  {PET_ITEMS.map(({ key, slug, icon: Icon }) => (
-                    <Link
-                      key={key}
-                      href={`/pets/${slug}`}
-                      onClick={() => setDesktopMenu(null)}
-                      className="flex items-start gap-3 rounded-[16px] p-3 transition-colors hover:bg-peach/65"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-blush-deep">
-                        <Icon className="h-4.5 w-4.5" aria-hidden="true" />
-                      </span>
-                      <div className="text-start">
-                        <p className="font-display text-sm font-bold text-chocolate">
-                          {tNav(`pets.${key}`)}
-                        </p>
-                        <p className="mt-0.5 text-xs text-chocolate-soft">
-                          {tNav(`petsDesc.${key}`)}
-                        </p>
-                      </div>
-                    </Link>
-                  ))}
+              {desktopMenu === "pet" && (
+                <div className="absolute top-full start-0 z-50 mt-2 w-[420px] rounded-[24px] border border-chocolate/10 bg-white p-4 shadow-paw-elevated">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {visiblePets.map(({ key, slug, icon: Icon }) => (
+                      <Link
+                        key={key}
+                        href={`/pets/${slug}`}
+                        onClick={() => setDesktopMenu(null)}
+                        className="flex items-start gap-3 rounded-[16px] p-3 transition-colors hover:bg-peach/65"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-blush-deep">
+                          <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                        </span>
+                        <div className="text-start">
+                          <p className="font-display text-sm font-bold text-chocolate">
+                            {tNav(`pets.${key}`)}
+                          </p>
+                          <p className="mt-0.5 text-xs text-chocolate-soft">
+                            {tNav(`petsDesc.${key}`)}
+                          </p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          <div className="relative">
-            <button
-              type="button"
-              onMouseEnter={() => setDesktopMenu("category")}
-              onClick={() =>
-                setDesktopMenu((prev) => (prev === "category" ? null : "category"))
-              }
-              aria-expanded={desktopMenu === "category"}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors cursor-pointer",
-                desktopMenu === "category" ? "bg-peach" : "hover:bg-peach/70",
               )}
-            >
-              <span>{tNav("shopByCategory")}</span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 transition-transform",
-                  desktopMenu === "category" && "rotate-180",
-                )}
-                aria-hidden="true"
-              />
-            </button>
+            </div>
+          )}
 
-            {desktopMenu === "category" && (
-              <div className="absolute top-full start-0 z-50 mt-2 w-[460px] rounded-[24px] border border-chocolate/10 bg-white p-4 shadow-paw-elevated">
-                <div className="grid grid-cols-2 gap-2">
-                  {CATEGORY_KEYS.map((cat) => (
-                    <Link
-                      key={cat}
-                      href={`/shop/${cat}`}
-                      onClick={() => setDesktopMenu(null)}
-                      className="rounded-[14px] px-3.5 py-2.5 text-sm font-semibold text-chocolate transition-colors hover:bg-peach/70 text-start"
-                    >
-                      {tNav(`categories.${cat}`)}
-                    </Link>
-                  ))}
+          {visibleCategories.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onMouseEnter={() => setDesktopMenu("category")}
+                onClick={() =>
+                  setDesktopMenu((prev) => (prev === "category" ? null : "category"))
+                }
+                aria-expanded={desktopMenu === "category"}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors cursor-pointer",
+                  desktopMenu === "category" ? "bg-peach" : "hover:bg-peach/70",
+                )}
+              >
+                <span>{tNav("shopByCategory")}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform",
+                    desktopMenu === "category" && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {desktopMenu === "category" && (
+                <div className="absolute top-full start-0 z-50 mt-2 w-[460px] rounded-[24px] border border-chocolate/10 bg-white p-4 shadow-paw-elevated">
+                  <div className="grid grid-cols-2 gap-2">
+                    {visibleCategories.map((cat) => (
+                      <Link
+                        key={cat}
+                        href={`/shop/${cat}`}
+                        onClick={() => setDesktopMenu(null)}
+                        className="rounded-[14px] px-3.5 py-2.5 text-sm font-semibold text-chocolate transition-colors hover:bg-peach/70 text-start"
+                      >
+                        {tNav(`categories.${cat}`)}
+                      </Link>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           <Link
             href="/shop"
@@ -293,42 +311,46 @@ export function Header({ locale }: { locale: AppLocale | string }) {
             </Link>
           </div>
 
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft text-start">
-              {tNav("shopByPet")}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {PET_ITEMS.map(({ key, slug, icon: Icon }) => (
-                <Link
-                  key={key}
-                  href={`/pets/${slug}`}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2 rounded-[14px] bg-white px-3 py-2.5 text-sm font-semibold text-chocolate shadow-paw-soft"
-                >
-                  <Icon className="h-4 w-4 text-blush-deep" aria-hidden="true" />
-                  <span>{tNav(`pets.${key}`)}</span>
-                </Link>
-              ))}
+          {visiblePets.length > 0 && (
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft text-start">
+                {tNav("shopByPet")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {visiblePets.map(({ key, slug, icon: Icon }) => (
+                  <Link
+                    key={key}
+                    href={`/pets/${slug}`}
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2 rounded-[14px] bg-white px-3 py-2.5 text-sm font-semibold text-chocolate shadow-paw-soft"
+                  >
+                    <Icon className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                    <span>{tNav(`pets.${key}`)}</span>
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft text-start">
-              {tNav("shopByCategory")}
-            </p>
-            <div className="flex flex-col gap-1.5">
-              {CATEGORY_KEYS.map((cat) => (
-                <Link
-                  key={cat}
-                  href={`/shop/${cat}`}
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-[14px] bg-white px-3.5 py-2.5 text-sm font-semibold text-chocolate shadow-paw-soft text-start"
-                >
-                  {tNav(`categories.${cat}`)}
-                </Link>
-              ))}
+          {visibleCategories.length > 0 && (
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft text-start">
+                {tNav("shopByCategory")}
+              </p>
+              <div className="flex flex-col gap-1.5">
+                {visibleCategories.map((cat) => (
+                  <Link
+                    key={cat}
+                    href={`/shop/${cat}`}
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-[14px] bg-white px-3.5 py-2.5 text-sm font-semibold text-chocolate shadow-paw-soft text-start"
+                  >
+                    {tNav(`categories.${cat}`)}
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </Drawer>
     </header>

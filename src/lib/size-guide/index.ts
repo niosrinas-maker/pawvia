@@ -1,4 +1,4 @@
-import type { ProductSize } from "@/types/db";
+import type { ProductSize, ProductSizeChart } from "@/types/db";
 
 export type SizeGuideSpecies = "dog" | "cat";
 export type GarmentType = "knitwear" | "plush_coat" | "standard";
@@ -40,6 +40,61 @@ export interface SizeCalculatorInput {
   backLengthCm?: number | null;
   weightKg?: number | null;
   garmentType?: GarmentType;
+  productSizeChart?: ProductSizeChart | null;
+}
+
+export interface ResolvedSizeChart {
+  rows: SizeChartRow[];
+  isProductSpecific: boolean;
+}
+
+const SIZE_ORDER: ProductSize[] = ["XS", "S", "M", "L", "XL"];
+
+export function resolveEffectiveSizeChart(
+  species: SizeGuideSpecies,
+  productSizeChart?: ProductSizeChart | null,
+): ResolvedSizeChart {
+  const genericTable = SIZE_GUIDE_TABLES[species];
+  if (!productSizeChart) {
+    return { rows: genericTable, isProductSpecific: false };
+  }
+
+  const productRows: SizeChartRow[] = [];
+  for (const size of SIZE_ORDER) {
+    const entry = productSizeChart[size];
+    if (!entry) continue;
+    const neck =
+      typeof entry.neck_cm === "number" && Number.isFinite(entry.neck_cm) && entry.neck_cm > 0
+        ? entry.neck_cm
+        : 0;
+    const chest =
+      typeof entry.chest_cm === "number" && Number.isFinite(entry.chest_cm) && entry.chest_cm > 0
+        ? entry.chest_cm
+        : 0;
+    const back =
+      typeof entry.back_length_cm === "number" &&
+      Number.isFinite(entry.back_length_cm) &&
+      entry.back_length_cm > 0
+        ? entry.back_length_cm
+        : 0;
+
+    if (neck > 0 || chest > 0 || back > 0) {
+      const genericMatch = genericTable.find((r) => r.size === size);
+      productRows.push({
+        size,
+        maxNeckCm: neck,
+        maxChestCm: chest,
+        maxBackLengthCm: back,
+        maxWeightKg: genericMatch?.maxWeightKg ?? 0,
+      });
+    }
+  }
+
+  if (productRows.length === 0) {
+    return { rows: genericTable, isProductSpecific: false };
+  }
+
+  return { rows: productRows, isProductSpecific: true };
 }
 
 export type SizeRecommendationConfidence = "high" | "medium" | "weight_only";
@@ -56,8 +111,6 @@ export interface SizeRecommendationResult {
   betweenSizesUpsizeSuggested: boolean;
 }
 
-const SIZE_ORDER: ProductSize[] = ["XS", "S", "M", "L", "XL"];
-
 function findFittingSizeIndex(
   table: SizeChartRow[],
   value: number,
@@ -65,7 +118,8 @@ function findFittingSizeIndex(
 ): number {
   for (let i = 0; i < table.length; i++) {
     const row = table[i];
-    if (row && value <= getter(row)) {
+    const upper = row ? getter(row) : 0;
+    if (row && upper > 0 && value <= upper) {
       return i;
     }
   }
@@ -77,26 +131,45 @@ function isNearUpperBound(value: number, upperBound: number): boolean {
 }
 
 export function recommendPetSize(input: SizeCalculatorInput): SizeRecommendationResult {
-  const table = SIZE_GUIDE_TABLES[input.species];
+  const { rows: table } = resolveEffectiveSizeChart(input.species, input.productSizeChart);
   const garmentType = input.garmentType ?? "standard";
 
   const dims: Array<{ key: SizeDimension; value: number; getter: (row: SizeChartRow) => number }> =
     [];
 
-  if (typeof input.neckCm === "number" && Number.isFinite(input.neckCm) && input.neckCm > 0) {
+  const hasChartDim = (getter: (row: SizeChartRow) => number) =>
+    table.some((row) => getter(row) > 0);
+
+  if (
+    typeof input.neckCm === "number" &&
+    Number.isFinite(input.neckCm) &&
+    input.neckCm > 0 &&
+    hasChartDim((r) => r.maxNeckCm)
+  ) {
     dims.push({ key: "neck", value: input.neckCm, getter: (r) => r.maxNeckCm });
   }
-  if (typeof input.chestCm === "number" && Number.isFinite(input.chestCm) && input.chestCm > 0) {
+  if (
+    typeof input.chestCm === "number" &&
+    Number.isFinite(input.chestCm) &&
+    input.chestCm > 0 &&
+    hasChartDim((r) => r.maxChestCm)
+  ) {
     dims.push({ key: "chest", value: input.chestCm, getter: (r) => r.maxChestCm });
   }
   if (
     typeof input.backLengthCm === "number" &&
     Number.isFinite(input.backLengthCm) &&
-    input.backLengthCm > 0
+    input.backLengthCm > 0 &&
+    hasChartDim((r) => r.maxBackLengthCm)
   ) {
     dims.push({ key: "back", value: input.backLengthCm, getter: (r) => r.maxBackLengthCm });
   }
-  if (typeof input.weightKg === "number" && Number.isFinite(input.weightKg) && input.weightKg > 0) {
+  if (
+    typeof input.weightKg === "number" &&
+    Number.isFinite(input.weightKg) &&
+    input.weightKg > 0 &&
+    hasChartDim((r) => r.maxWeightKg)
+  ) {
     dims.push({ key: "weight", value: input.weightKg, getter: (r) => r.maxWeightKg });
   }
 
@@ -168,8 +241,8 @@ export function recommendPetSize(input: SizeCalculatorInput): SizeRecommendation
     }
   }
 
-  const recommendedSize = SIZE_ORDER[finalIndex] ?? "M";
-  const smallestMatchedSize = SIZE_ORDER[minIndex] ?? recommendedSize;
+  const recommendedSize = table[finalIndex]?.size ?? "M";
+  const smallestMatchedSize = table[minIndex]?.size ?? recommendedSize;
 
   const confidence: SizeRecommendationConfidence =
     tapeDims.length === 0

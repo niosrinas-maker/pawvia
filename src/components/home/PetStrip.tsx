@@ -1,6 +1,7 @@
 import { Dog, Cat, Bird, Rabbit, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import type { PetType } from "@/types/db";
 
 const PET_CARDS = [
   { key: "dog", slug: "dogs", icon: Dog },
@@ -9,9 +10,17 @@ const PET_CARDS = [
   { key: "small_pet", slug: "small-pets", icon: Rabbit },
 ] as const;
 
-export function PetStrip() {
+export function PetStrip({ counts }: { counts?: Partial<Record<PetType, number>> }) {
   const t = useTranslations("home");
   const tNav = useTranslations("nav");
+
+  const visiblePets = counts
+    ? PET_CARDS.filter(({ key }) => (counts[key] ?? 0) > 0)
+    : PET_CARDS;
+
+  if (visiblePets.length === 0) {
+    return null;
+  }
 
   return (
     <section className="bg-peach/45 py-12">
@@ -24,7 +33,7 @@ export function PetStrip() {
         </div>
 
         <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PET_CARDS.map(({ key, slug, icon: Icon }) => (
+          {visiblePets.map(({ key, slug, icon: Icon }) => (
             <Link
               key={key}
               href={`/pets/${slug}`}

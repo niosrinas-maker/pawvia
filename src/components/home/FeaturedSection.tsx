@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
+import { shouldShowDemoContent } from "@/lib/env";
 import type { ProductWithVariants } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { ProductCard } from "@/components/ui/ProductCard";
@@ -24,9 +25,11 @@ export function FeaturedSection({ products, source, locale }: FeaturedSectionPro
             <h2 className="font-display text-2xl font-bold text-chocolate sm:text-3xl">
               {t("featuredTitle")}
             </h2>
-            {source === "demo" && process.env.NODE_ENV === "development" && (
-              <Badge variant="neutral">{tCommon("demoBadge")}</Badge>
-            )}
+            {source === "demo" &&
+              shouldShowDemoContent() &&
+              process.env.NODE_ENV === "development" && (
+                <Badge variant="neutral">{tCommon("demoBadge")}</Badge>
+              )}
           </div>
           <p className="mt-1.5 text-sm text-chocolate-soft sm:text-base">
             {t("featuredSubtitle")}

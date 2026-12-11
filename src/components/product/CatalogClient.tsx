@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import type { CatalogQueryResult, CatalogSort } from "@/lib/supabase/catalog";
+import type { ActiveCatalogCounts } from "@/lib/supabase/counts";
 import { useShopStore } from "@/store/shop";
 import type { PetType, ProductCategory, ProductSize, ProductWithVariants } from "@/types/db";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +39,7 @@ interface CatalogClientProps {
   lockedCategory?: ProductCategory;
   lockedPet?: PetType;
   focusSearch?: boolean;
+  counts?: ActiveCatalogCounts;
 }
 
 const PET_KEYS: PetType[] = ["dog", "cat", "bird", "small_pet"];
@@ -60,7 +62,12 @@ export function CatalogClient({
   lockedCategory,
   lockedPet,
   focusSearch = false,
+  counts,
 }: CatalogClientProps) {
+  const visiblePetKeys = counts ? PET_KEYS.filter((key) => (counts.pets[key] ?? 0) > 0) : PET_KEYS;
+  const visibleCategoryKeys = counts
+    ? CATEGORY_KEYS.filter((key) => (counts.categories[key] ?? 0) > 0)
+    : CATEGORY_KEYS;
   const t = useTranslations("catalog");
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
@@ -249,13 +256,13 @@ export function CatalogClient({
       )}
 
       {/* Pet Type */}
-      {!lockedPet && (
+      {!lockedPet && visiblePetKeys.length > 0 && (
         <div>
           <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
             {t("filterPet")}
           </p>
           <div className="flex flex-wrap gap-2">
-            {PET_KEYS.map((key) => (
+            {visiblePetKeys.map((key) => (
               <Chip
                 key={key}
                 selected={pet === key}
@@ -269,13 +276,13 @@ export function CatalogClient({
       )}
 
       {/* Category */}
-      {!lockedCategory && (
+      {!lockedCategory && visibleCategoryKeys.length > 0 && (
         <div>
           <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
             {t("filterCategory")}
           </p>
           <div className="flex flex-wrap gap-2">
-            {CATEGORY_KEYS.map((key) => (
+            {visibleCategoryKeys.map((key) => (
               <Chip
                 key={key}
                 selected={category === key}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 import { getActiveBanner } from "@/lib/supabase/banners";
+import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { getFeaturedProducts } from "@/lib/supabase/products";
 import { HeroSection } from "@/components/home/HeroSection";
 import { TrustBar } from "@/components/ui/TrustBar";
@@ -36,17 +37,18 @@ export default async function HomePage({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [featured, campaignBanner] = await Promise.all([
+  const [featured, campaignBanner, counts] = await Promise.all([
     getFeaturedProducts(4),
     getActiveBanner("campaign"),
+    getActiveCatalogCounts(),
   ]);
 
   return (
     <main>
       <HeroSection locale={locale} />
       <TrustBar locale={locale} />
-      <CategoryGrid />
-      <PetStrip />
+      <CategoryGrid counts={counts.categories} />
+      <PetStrip counts={counts.pets} />
       <FeaturedSection
         products={featured.products}
         source={featured.source}

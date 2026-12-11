@@ -121,6 +121,7 @@
     "outOfStock": "نفد المخزون",
     "quickAdd": "إضافة سريعة",
     "addToCart": "أضف إلى السلة",
+    "selectSizeCta": "اختر المقاس",
     "addedToCart": "تمت إضافة {name} إلى السلة",
     "addedToWishlist": "تم الحفظ في المفضلة",
     "removedFromWishlist": "تمت الإزالة من المفضلة",
@@ -201,7 +202,8 @@
     "colChest": "الصدر",
     "colBack": "الظهر",
     "colWeight": "الوزن",
-    "placeholderChartNote": "ملاحظة: جدول مبدئي استرشادي — يُرجى مطابقته مع مقاسات المورّد النهائية."
+    "productChartTitle": "جدول مقاسات هذا المنتج",
+    "standardChartTitle": "جدول المقاسات الاسترشادي"
   },
   "pdp": {
     "viewModeLabel": "وضع عرض المنتج",
@@ -233,12 +235,20 @@
     "completeLookTitle": "أكمل الإطلالة",
     "bundleBadge": "باقة ووفر {percent}%",
     "relatedTitle": "قد يعجبك أيضاً",
-    "sizeAppliedToast": "تم اختيار مقاس {size} لك!"
+    "sizeAppliedToast": "تم اختيار مقاس {size} لك!",
+    "beFirstReview": "كن أول من يقيّم هذا المنتج",
+    "chooseSizeHint": "اختر المقاس"
   },
   "footer": {
     "about": "تقدم بافيا أزياء وإكسسوارات حيوانات أليفة بطابع بوتيك دافئ وجودة عالية لعائلات الكويت.",
     "shopLinksTitle": "التسوق",
-    "supportLinksTitle": "خدمة العملاء",
+    "supportLinksTitle": "خدمة العملاء والسياسات",
+    "careCornerLink": "ركن العناية",
+    "vipLink": "عضوية VIP والإحالات",
+    "shippingLink": "الشحن والتوصيل في الكويت",
+    "returnsLink": "الاسترجاع واستبدال المقاسات",
+    "termsLink": "الشروط والأحكام",
+    "privacyLink": "سياسة الخصوصية",
     "deliveryTitle": "التوصيل في الكويت",
     "deliveryBody": "توصيل في نفس اليوم أو اليوم التالي لجميع محافظات الكويت الست. شحن مجاني فوق {amount}.",
     "paymentsTitle": "وسائل الدفع المعتمدة",
@@ -355,6 +365,11 @@
     "payCod": "الدفع عند الاستلام",
     "payWhatsApp": "الطلب عبر واتساب",
     "termsLabel": "أوافق على شروط التوصيل والاستبدال الخاصة بمتجر بافيا في الكويت.",
+    "termsPrefix": "أوافق على",
+    "termsLinkText": "الشروط والأحكام",
+    "returnsLinkText": "سياسة الاسترجاع واستبدال المقاسات",
+    "termsAnd": "و",
+    "privacyLinkText": "سياسة الخصوصية",
     "placeOrderButton": "تأكيد وإرسال الطلب",
     "secureNote": "يتم التحقق من الأسعار والمخزون والخصومات بشكل آمن على الخادم.",
     "emptyCartError": "سلة التسوق فارغة.",

@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { productFormSchema } from "@/lib/admin/schemas";
 import { getAuthorizedAdminClient } from "@/lib/supabase/admin-api";
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
     images: input.images,
     model_3d_url: input.model_3d_url || null,
     animation_config: input.animation_config,
+    size_chart: input.size_chart ?? null,
     tags: input.tags,
     bundle_with: input.bundle_with,
     bundle_discount_percent: input.bundle_discount_percent,
@@ -105,5 +107,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: varError.message }, { status: 400 });
   }
 
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ ok: true, id: input.id });
 }

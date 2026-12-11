@@ -121,6 +121,7 @@
     "outOfStock": "Sold Out",
     "quickAdd": "Quick Add",
     "addToCart": "Add to Cart",
+    "selectSizeCta": "Select a size",
     "addedToCart": "Added {name} to cart",
     "addedToWishlist": "Saved to wishlist",
     "removedFromWishlist": "Removed from wishlist",
@@ -201,7 +202,8 @@
     "colChest": "Chest",
     "colBack": "Back",
     "colWeight": "Weight",
-    "placeholderChartNote": "Note: Starter reference chart — please verify against final supplier measurements."
+    "productChartTitle": "Garment Fit Chart",
+    "standardChartTitle": "Reference Fit Chart"
   },
   "pdp": {
     "viewModeLabel": "Product View Mode",
@@ -233,12 +235,20 @@
     "completeLookTitle": "Complete the Look",
     "bundleBadge": "Bundle & Save {percent}%",
     "relatedTitle": "You May Also Like",
-    "sizeAppliedToast": "Selected size {size} for you!"
+    "sizeAppliedToast": "Selected size {size} for you!",
+    "beFirstReview": "Be the first to review",
+    "chooseSizeHint": "Select a size"
   },
   "footer": {
     "about": "Pawvia brings warm, boutique-quality pet apparel and accessories to pet families across Kuwait.",
     "shopLinksTitle": "Shop",
-    "supportLinksTitle": "Customer Care",
+    "supportLinksTitle": "Customer Care & Policies",
+    "careCornerLink": "Care Corner",
+    "vipLink": "Pawvia VIP & Referrals",
+    "shippingLink": "Kuwait Shipping & Delivery",
+    "returnsLink": "Returns & Size Exchanges",
+    "termsLink": "Terms & Conditions",
+    "privacyLink": "Privacy Policy",
     "deliveryTitle": "Kuwait Delivery",
     "deliveryBody": "Same-day & next-day delivery across all six Kuwait governorates. Free shipping over {amount}.",
     "paymentsTitle": "Accepted Payments",
@@ -355,6 +365,11 @@
     "payCod": "Cash on Delivery",
     "payWhatsApp": "Order via WhatsApp",
     "termsLabel": "I agree to Pawvia's delivery & exchange terms for Kuwait orders.",
+    "termsPrefix": "I agree to Pawvia's",
+    "termsLinkText": "Terms & Conditions",
+    "returnsLinkText": "Size Exchange & Returns Policy",
+    "termsAnd": "and",
+    "privacyLinkText": "Privacy Policy",
     "placeOrderButton": "Confirm & Place Order",
     "secureNote": "Prices, stock & discounts are verified securely on our server.",
     "emptyCartError": "Your cart is empty.",
