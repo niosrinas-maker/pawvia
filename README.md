@@ -62,7 +62,7 @@ To go live with **Tap Payments** or **MyFatoorah**:
    - `TAP_SECRET_KEY=...` (or `MYFATOORAH_API_KEY=...`)
    - `PAYMENT_WEBHOOK_SECRET=...` (required — webhooks fail closed if missing)
    - `SUPABASE_SERVICE_ROLE_KEY=...` (used inside `/api/payments/webhook` and `/api/cron/release-expired-holds`)
-   - `CRON_SECRET=...` (used by `vercel.json` cron every 5 minutes on `/api/cron/release-expired-holds` to cancel expired unpaid 15-minute stock holds)
+   - `CRON_SECRET=...` (used by `vercel.json` daily cron `0 3 * * *` on `/api/cron/release-expired-holds` to cancel expired unpaid 15-minute stock holds; Vercel Hobby-compatible, while Supabase `pg_cron` or `/admin` handles more frequent cleanup if enabled)
    - Optional telemetry & COD OTP: `SENTRY_DSN`, `NEXT_PUBLIC_COD_OTP_ENABLED=true`, `NEXT_PUBLIC_COD_OTP_THRESHOLD_KWD=20`, `COD_OTP_PROVIDER=whatsapp|mock`, `COD_OTP_SECRET`.
 3. Register your webhook endpoint URL in your gateway dashboard:
    - `https://<your-domain>/api/payments/webhook`
