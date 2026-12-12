@@ -6,7 +6,13 @@ import { useShopStore } from "@/store/shop";
 import { Drawer } from "@/components/ui/Overlay";
 import { CartContent } from "@/components/cart/CartContent";
 
-export function CartDrawer({ locale }: { locale: AppLocale | string }) {
+export function CartDrawer({
+  locale,
+  livePaymentsEnabled = false,
+}: {
+  locale: AppLocale | string;
+  livePaymentsEnabled?: boolean;
+}) {
   const t = useTranslations("cart");
   const tCommon = useTranslations("common");
   const open = useShopStore((s) => s.cartDrawerOpen);
@@ -21,7 +27,12 @@ export function CartDrawer({ locale }: { locale: AppLocale | string }) {
       side="end"
       isRtl={locale === "ar"}
     >
-      <CartContent locale={locale} compact onNavigate={closeCartDrawer} />
+      <CartContent
+        locale={locale}
+        compact
+        livePaymentsEnabled={livePaymentsEnabled}
+        onNavigate={closeCartDrawer}
+      />
     </Drawer>
   );
 }

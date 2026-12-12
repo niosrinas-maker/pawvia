@@ -700,6 +700,7 @@ function ProductShowcaseInner({
               <>
                 <button
                   type="button"
+                  data-testid="showcase-prev"
                   aria-label={t("prevAngle")}
                   onClick={() =>
                     setGalleryIndex(
@@ -712,6 +713,7 @@ function ProductShowcaseInner({
                 </button>
                 <button
                   type="button"
+                  data-testid="showcase-next"
                   aria-label={t("nextAngle")}
                   onClick={() =>
                     setGalleryIndex((prev) => (prev + 1) % galleryEntries.length)

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Gift, Sparkles } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { STORE_CONFIG } from "@/lib/config";
+import { BRAND_NAME_AR, STORE_CONFIG } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import { VipReferralTeaser } from "@/components/home/VipReferralTeaser";
 
@@ -13,7 +13,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   return {
-    title: locale === "ar" ? "نادي بافيا VIP" : "Pawvia VIP & Referrals",
+    title: locale === "ar" ? `نادي ${BRAND_NAME_AR} VIP` : "Pawvia VIP & Referrals",
     alternates: {
       canonical: `/${locale}/vip`,
       languages: { en: "/en/vip", ar: "/ar/vip" },

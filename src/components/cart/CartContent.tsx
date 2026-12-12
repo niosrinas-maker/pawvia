@@ -19,12 +19,14 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
+import { filterLaunchProducts } from "@/lib/demo-filter";
 import { formatKWD } from "@/lib/format/currency";
 import { calculateOrderTotals } from "@/lib/pricing";
 import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore, type CartItem } from "@/store/shop";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { useToast } from "@/components/ui/Toast";
@@ -32,10 +34,16 @@ import { useToast } from "@/components/ui/Toast";
 interface CartContentProps {
   locale: AppLocale | string;
   compact?: boolean;
+  livePaymentsEnabled?: boolean;
   onNavigate?: () => void;
 }
 
-export function CartContent({ locale, compact = false, onNavigate }: CartContentProps) {
+export function CartContent({
+  locale,
+  compact = false,
+  livePaymentsEnabled = false,
+  onNavigate,
+}: CartContentProps) {
   const t = useTranslations("cart");
   const tProduct = useTranslations("product");
   const { toast } = useToast();
@@ -151,15 +159,23 @@ export function CartContent({ locale, compact = false, onNavigate }: CartContent
           }
         />
 
+        <DeliveryPromiseBlock
+          locale={locale}
+          variant="compact"
+          livePaymentsEnabled={livePaymentsEnabled}
+        />
+
         {!compact && (
           <section className="space-y-4">
             <h2 className="font-display text-xl font-bold text-chocolate text-start">
               {t("recommendedTitle")}
             </h2>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-              {DEMO_PRODUCTS.slice(0, 3).map((prod) => (
-                <ProductCard key={prod.id} product={prod} locale={locale} />
-              ))}
+              {filterLaunchProducts(DEMO_PRODUCTS)
+                .slice(0, 3)
+                .map((prod) => (
+                  <ProductCard key={prod.id} product={prod} locale={locale} />
+                ))}
             </div>
           </section>
         )}
@@ -229,7 +245,7 @@ export function CartContent({ locale, compact = false, onNavigate }: CartContent
                   <p className="text-xs text-chocolate-soft">
                     {[item.size, item.colorName].filter(Boolean).join(" · ") || "Standard"}
                   </p>
-                  <p className="mt-0.5 text-xs font-bold text-chocolate">
+                  <p dir="ltr" className="mt-0.5 inline-block text-xs font-bold text-chocolate">
                     {formatKWD(item.unitPriceKwd, locale)}
                   </p>
                 </div>
@@ -346,7 +362,7 @@ export function CartContent({ locale, compact = false, onNavigate }: CartContent
         <div className="space-y-2 text-sm">
           <div className="flex justify-between text-chocolate-soft">
             <span>{t("subtotal")}</span>
-            <span>{formatKWD(pricing.subtotalKwd, locale)}</span>
+            <span dir="ltr">{formatKWD(pricing.subtotalKwd, locale)}</span>
           </div>
 
           {pricing.bundleDiscountKwd > 0 && (
@@ -356,20 +372,20 @@ export function CartContent({ locale, compact = false, onNavigate }: CartContent
                 <span>{t("bundleSavings")}</span>
                 <Badge variant="bestseller">-15%</Badge>
               </span>
-              <span>-{formatKWD(pricing.bundleDiscountKwd, locale)}</span>
+              <span dir="ltr">-{formatKWD(pricing.bundleDiscountKwd, locale)}</span>
             </div>
           )}
 
           {pricing.couponDiscountKwd > 0 && (
             <div className="flex justify-between font-semibold text-success">
               <span>{t("couponSavings")}</span>
-              <span>-{formatKWD(pricing.couponDiscountKwd, locale)}</span>
+              <span dir="ltr">-{formatKWD(pricing.couponDiscountKwd, locale)}</span>
             </div>
           )}
 
           <div className="flex justify-between text-chocolate-soft">
             <span>{t("deliveryEstimate")}</span>
-            <span>
+            <span dir={pricing.deliveryFeeKwd === 0 ? undefined : "ltr"}>
               {pricing.deliveryFeeKwd === 0
                 ? t("free")
                 : formatKWD(pricing.deliveryFeeKwd, locale)}
@@ -378,9 +394,15 @@ export function CartContent({ locale, compact = false, onNavigate }: CartContent
 
           <div className="flex justify-between border-t border-chocolate/10 pt-2.5 font-display text-lg font-bold text-chocolate">
             <span>{t("total")}</span>
-            <span>{formatKWD(pricing.totalKwd, locale)}</span>
+            <span dir="ltr">{formatKWD(pricing.totalKwd, locale)}</span>
           </div>
         </div>
+
+        <DeliveryPromiseBlock
+          locale={locale}
+          variant="compact"
+          livePaymentsEnabled={livePaymentsEnabled}
+        />
 
         <div className="space-y-2.5 pt-2">
           <Link

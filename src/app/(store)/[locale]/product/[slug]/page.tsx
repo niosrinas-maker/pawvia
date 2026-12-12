@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { resolveImageUrl } from "@/lib/images";
+import { isLivePaymentConfigured } from "@/lib/payments";
 import { getProductBySlug } from "@/lib/supabase/catalog";
 import { getProductRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient, createSessionServerClient } from "@/lib/supabase/server";
@@ -193,6 +194,7 @@ export default async function ProductDetailPage({
         ratingSummary={ratingSummary}
         matchedPet={matchedPet}
         isSignedIn={isSignedIn}
+        livePaymentsEnabled={isLivePaymentConfigured()}
         locale={locale}
       />
     </>

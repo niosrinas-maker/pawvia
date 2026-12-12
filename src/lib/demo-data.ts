@@ -1,3 +1,4 @@
+import { BRAND_NAME_AR } from "@/lib/config";
 import type { ProductSize, ProductVariantRow, ProductWithVariants } from "@/types/db";
 
 const COLLAR_ID = "11111111-1111-4111-8111-111111111104";
@@ -190,11 +191,11 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     id: "11111111-1111-4111-8111-111111111103",
     slug: "teddy-plush-hooded-harness-coat",
     name_en: "Teddy Plush Hooded Harness Coat",
-    name_ar: "معطف قطيفة بقلنسوة مع حمّالة صدر",
+    name_ar: "معطف قطيفة بقبعة مع هارنس (حزام صدري)",
     description_en:
       "Demo item — Ultra-fluffy caramel teddy fleece hooded coat with built-in chest harness straps and pom-pom tail accent for dogs.",
     description_ar:
-      "منتج تجريبي — معطف قطيفة فائق النعومة بلون الكراميل مع قلنسوة دافئة وحمّالة صدر مدمجة للكلاب.",
+      "منتج تجريبي — معطف قطيفة فائق النعومة بلون الكراميل مع قبعة دافئة وهارنس (حزام صدري) مدمج للكلاب.",
     category: "clothing",
     pet_types: ["dog"],
     price_kwd: 7.5,
@@ -249,11 +250,11 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     id: "11111111-1111-4111-8111-111111111104",
     slug: "paw-tag-soft-collar",
     name_en: "Paw-Tag Soft Collar",
-    name_ar: "طوق ناعم بتعليقة بصمة",
+    name_ar: "طوق ناعم بميدالية بصمة الكف",
     description_en:
       "Demo item — Cushioned everyday collar with brushed gold hardware and signature Pawvia paw-print charm.",
     description_ar:
-      "منتج تجريبي — طوق يومي مبطن وناعم مع حلقات معدنية ذهبية وتعليقة بصمة بافيا المميزة.",
+      `منتج تجريبي — طوق يومي مبطن وناعم مع حلقات معدنية ذهبية وميدالية بصمة الكف من ${BRAND_NAME_AR}.`,
     category: "collars_leashes",
     pet_types: ["dog", "cat"],
     price_kwd: 2.75,
@@ -298,11 +299,11 @@ export const DEMO_PRODUCTS: ProductWithVariants[] = [
     id: "11111111-1111-4111-8111-111111111105",
     slug: "adjustable-harness-leash-set",
     name_en: "Adjustable Harness & Leash Set",
-    name_ar: "طقم حمّالة صدر ومقود قابل للتعديل",
+    name_ar: "طقم هارنس (حزام صدري) ومقود قابل للتعديل",
     description_en:
       "Demo item — Breathable padded step-in harness paired with a matching 1.5m comfort-grip leash.",
     description_ar:
-      "منتج تجريبي — حمّالة صدر مبطنة تسمح بالتهوية مع مقود متطابق بطول 1.5 متر ومقبض مريح.",
+      "منتج تجريبي — هارنس (حزام صدري) مبطن يسمح بالتهوية مع مقود متطابق بطول 1.5 متر ومقبض مريح.",
     category: "collars_leashes",
     pet_types: ["dog"],
     price_kwd: 5.9,

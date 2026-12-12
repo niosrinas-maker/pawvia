@@ -11,6 +11,7 @@ import { formatKWD } from "@/lib/format/currency";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import type { ProductCategory } from "@/types/db";
 import { Button } from "@/components/ui/Button";
+import { PaymentMethodLogos } from "@/components/ui/PaymentMethodLogos";
 import { useToast } from "@/components/ui/Toast";
 
 const FOOTER_CATEGORIES: ProductCategory[] = [
@@ -25,9 +26,11 @@ const FOOTER_CATEGORIES: ProductCategory[] = [
 export function Footer({
   locale,
   categoryCounts,
+  livePaymentsEnabled = false,
 }: {
   locale: AppLocale | string;
   categoryCounts?: Partial<Record<ProductCategory, number>>;
+  livePaymentsEnabled?: boolean;
 }) {
   const t = useTranslations("footer");
   const tNav = useTranslations("nav");
@@ -144,6 +147,11 @@ export function Footer({
             </h3>
             <ul className="mt-3.5 flex flex-col gap-2 text-sm text-chocolate-soft">
               <li>
+                <Link href="/about" className="hover:text-chocolate">
+                  {t("aboutLink")}
+                </Link>
+              </li>
+              <li>
                 <Link href="/shipping" className="hover:text-chocolate">
                   {t("shippingLink")}
                 </Link>
@@ -170,21 +178,8 @@ export function Footer({
             <h4 className="mt-4 text-xs font-bold uppercase tracking-wider text-chocolate">
               {t("paymentsTitle")}
             </h4>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {[
-                t("paymentKnet"),
-                t("paymentApplePay"),
-                t("paymentVisa"),
-                t("paymentMastercard"),
-                t("paymentCod"),
-              ].map((method) => (
-                <span
-                  key={method}
-                  className="rounded-[10px] border border-chocolate/12 bg-white px-2.5 py-1 text-xs font-bold text-chocolate shadow-xs"
-                >
-                  {method}
-                </span>
-              ))}
+            <div className="mt-2.5">
+              <PaymentMethodLogos livePaymentsEnabled={livePaymentsEnabled} showCaption={false} />
             </div>
           </div>
 

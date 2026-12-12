@@ -3,15 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
+  ChevronRight,
   Heart,
   MessageCircle,
   Minus,
   Plus,
-  RotateCcw,
   Ruler,
   ShoppingBag,
   Sparkles,
-  Truck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -35,6 +34,7 @@ import type {
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
+import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
 import { Drawer } from "@/components/ui/Overlay";
 import { Price } from "@/components/ui/Price";
 import { ProductCard } from "@/components/ui/ProductCard";
@@ -60,6 +60,7 @@ interface ProductDetailClientProps {
   ratingSummary?: ProductRatingSummary | null;
   matchedPet?: { name: string; recommendedSize: ProductSize; species: PetType } | null;
   isSignedIn?: boolean;
+  livePaymentsEnabled?: boolean;
   locale: AppLocale | string;
 }
 
@@ -71,13 +72,13 @@ export function ProductDetailClient({
   ratingSummary = null,
   matchedPet = null,
   isSignedIn = false,
+  livePaymentsEnabled = false,
   locale,
 }: ProductDetailClientProps) {
   const t = useTranslations("pdp");
   const tProduct = useTranslations("product");
   const tCommon = useTranslations("common");
   const tNav = useTranslations("nav");
-  const tFooter = useTranslations("footer");
   const { toast } = useToast();
 
   const addToCart = useShopStore((s) => s.addToCart);
@@ -271,15 +272,19 @@ export function ProductDetailClient({
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-chocolate-soft">
+      <nav
+        aria-label="Breadcrumb"
+        data-testid="pdp-breadcrumb"
+        className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-chocolate-soft"
+      >
         <Link href="/" className="hover:text-chocolate">
           {tNav("home")}
         </Link>
-        <span>/</span>
+        <ChevronRight className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180" aria-hidden="true" />
         <Link href={`/shop/${product.category}`} className="hover:text-chocolate">
           {tNav(`categories.${product.category}`)}
         </Link>
-        <span>/</span>
+        <ChevronRight className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180" aria-hidden="true" />
         <span className="font-semibold text-chocolate">{name}</span>
       </nav>
 
@@ -531,39 +536,12 @@ export function ProductDetailClient({
             </a>
 
             {/* Delivery ETA, Return Policy Line & Payment Logos directly under Add to Cart */}
-            <div
-              data-testid="pdp-trust-summary"
-              className="space-y-2.5 rounded-[18px] border border-chocolate/10 bg-peach/55 px-4 py-3 text-xs text-chocolate"
-            >
-              <div className="flex items-center gap-2.5 font-semibold">
-                <Truck className="h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
-                <span>{t("deliveryEstimate", { amount: freeThreshold })}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <RotateCcw className="h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
-                <span>
-                  {t("returnPolicyLine")}{" "}
-                  <Link href="/returns" className="font-bold text-blush-deep underline-offset-2 hover:underline">
-                    {tFooter("returnsLink")}
-                  </Link>
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5" aria-label={tFooter("paymentsTitle")}>
-                {[
-                  tFooter("paymentKnet"),
-                  tFooter("paymentApplePay"),
-                  tFooter("paymentVisa"),
-                  tFooter("paymentMastercard"),
-                  tFooter("paymentCod"),
-                ].map((method) => (
-                  <span
-                    key={method}
-                    className="rounded-[8px] border border-chocolate/12 bg-white px-2 py-0.5 text-[11px] font-bold text-chocolate"
-                  >
-                    {method}
-                  </span>
-                ))}
-              </div>
+            <div data-testid="pdp-trust-summary">
+              <DeliveryPromiseBlock
+                locale={locale}
+                variant="compact"
+                livePaymentsEnabled={livePaymentsEnabled}
+              />
             </div>
           </div>
 

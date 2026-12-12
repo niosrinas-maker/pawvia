@@ -1,4 +1,4 @@
-import type { AppLocale } from "@/lib/config";
+import { BRAND_NAME_AR, type AppLocale } from "@/lib/config";
 import { validatePublicEnv } from "@/lib/env";
 import { formatKWD } from "@/lib/format/currency";
 import type { OrderPricingSummary } from "@/lib/pricing";
@@ -16,7 +16,7 @@ export function buildWhatsAppUrl(locale: AppLocale | string, customMessage?: str
   const number = getWhatsAppNumber();
   const defaultGreeting =
     locale === "ar"
-      ? "مرحباً بافيا! أحتاج مساعدة بخصوص إكسسوارات وملابس الحيوانات الأليفة."
+      ? `مرحباً ${BRAND_NAME_AR}! أحتاج مساعدة بخصوص إكسسوارات وملابس الحيوانات الأليفة.`
       : "Hi Pawvia! I'd love some help with pet accessories and sizing.";
 
   const text = encodeURIComponent(customMessage ?? defaultGreeting);
@@ -41,7 +41,7 @@ export function buildProductWhatsAppUrl(
 
   const message = isArabic
     ? [
-        `مرحباً بافيا! أود طلب المنتج التالي:`,
+        `مرحباً ${BRAND_NAME_AR}! أود طلب المنتج التالي:`,
         `• المنتج: ${params.productName}`,
         params.size ? `• المقاس: ${params.size}` : null,
         params.colorName ? `• اللون: ${params.colorName}` : null,
@@ -98,8 +98,8 @@ export function buildCartWhatsAppUrl(
   const summary = isArabic
     ? [
         params.orderNumber
-          ? `مرحباً بافيا! تأكيد طلبي رقم ${params.orderNumber}:`
-          : `مرحباً بافيا! أود طلب محتويات سلة التسوق:`,
+          ? `مرحباً ${BRAND_NAME_AR}! تأكيد طلبي رقم ${params.orderNumber}:`
+          : `مرحباً ${BRAND_NAME_AR}! أود طلب محتويات سلة التسوق:`,
         ...lines,
         params.pricing.totalDiscountKwd > 0
           ? `• إجمالي الخصم${params.couponCode ? ` (${params.couponCode})` : ""}: -${formatKWD(params.pricing.totalDiscountKwd, locale)}`

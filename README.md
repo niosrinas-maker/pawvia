@@ -35,6 +35,7 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - [`supabase/migrations/0006_grants_and_hardening.sql`](./supabase/migrations/0006_grants_and_hardening.sql) — baseline `public` schema, table, and sequence grants for `anon` and `authenticated` (with RLS remaining the strict row-level boundary).
    - [`supabase/migrations/0007_launch_readiness.sql`](./supabase/migrations/0007_launch_readiness.sql) — `product_rating_summary` SQL view over approved reviews, `products.size_chart` column, and category-flexible `product_variants.size` constraint.
    - [`supabase/migrations/0008_mobile_lcp_and_crops.sql`](./supabase/migrations/0008_mobile_lcp_and_crops.sql) — updates seeded hero demo products to single-angle pre-cropped WebP derivatives under `public/demo/crops/`.
+   - [`supabase/migrations/0009_arabic_copy_fixes.sql`](./supabase/migrations/0009_arabic_copy_fixes.sql) — updates seeded Arabic product names/descriptions per [`docs/AR_GLOSSARY.md`](./docs/AR_GLOSSARY.md).
 3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
    ```sql
    UPDATE auth.users
@@ -90,7 +91,7 @@ Before announcing launch, verify and replace all placeholder values:
 - [ ] **Product Prices & Demo Catalog**: Replace `"demo"` catalog prices (`0002_seed_demo.sql`, `src/lib/demo-data.ts`) and add real SKU inventory in `/admin/products`.
 - [ ] **Delivery Fees & Cutoffs**: Update `standardDeliveryFeeKwd`, `freeDeliveryThresholdKwd`, `expressDeliveryFeeKwd`, and `expressCutoffHourKuwait` in [`src/lib/config.ts`](./src/lib/config.ts) and [`supabase/migrations/0004_commerce.sql`](./supabase/migrations/0004_commerce.sql).
 - [ ] **Smart Size Guide Tables**: Replace placeholder dog/cat measurements in [`src/lib/size-guide/index.ts`](./src/lib/size-guide/index.ts) with supplier garment specs.
-- [ ] **Arabic Copy Review**: Native-speaker review of Modern Standard Arabic strings (`src/messages/ar.json`), seeded demo products, and Care Corner articles (`0005_growth.sql`).
+- [ ] **Arabic Copy Review**: Native Kuwaiti-speaker confirmation of Modern Standard Arabic strings (`src/messages/ar.json`), terminology in [`docs/AR_GLOSSARY.md`](./docs/AR_GLOSSARY.md), `BRAND_NAME_AR` transliteration (`بافيا` vs `باوفيا` in [`src/lib/config.ts`](./src/lib/config.ts)), seeded demo products, and Care Corner articles (`0005_growth.sql`, `0009_arabic_copy_fixes.sql`).
 - [ ] **Coupons & Rewards**: Review or adjust `PAWVIAVIP` (`10%`), minimum order rules, and `referralRewardKwd` (`1.000 KWD`) in `/admin/coupons` and [`src/lib/config.ts`](./src/lib/config.ts).
 - [ ] **WhatsApp Number**: Set production `NEXT_PUBLIC_WHATSAPP_NUMBER` (digits only, e.g., `965XXXXXXXX`) in deployment env vars.
 - [ ] **Kuwait Governorates & Areas**: Review coverage list in [`src/lib/kuwait.ts`](./src/lib/kuwait.ts).

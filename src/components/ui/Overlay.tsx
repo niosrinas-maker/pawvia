@@ -115,6 +115,8 @@ export function Drawer({
             onClick={onClose}
           />
           <motion.div
+            data-side={side}
+            data-slide-offset={slideOffset}
             initial={reduced ? { opacity: 1 } : { x: slideOffset }}
             animate={{ x: 0 }}
             exit={reduced ? { opacity: 0 } : { x: slideOffset }}

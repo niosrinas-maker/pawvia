@@ -5,7 +5,9 @@ import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { Cairo, Fredoka, Nunito, Pacifico, Tajawal } from "next/font/google";
 import { routing } from "@/i18n/routing";
+import { BRAND_NAME_AR } from "@/lib/config";
 import { validatePublicEnv } from "@/lib/env";
+import { isLivePaymentConfigured } from "@/lib/payments";
 import { getActiveBanner } from "@/lib/supabase/banners";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
@@ -70,12 +72,12 @@ export async function generateMetadata({
     metadataBase: new URL(siteUrl),
     title: {
       default: isArabic
-        ? "بافيا | حيوانات أليفة سعيدة ♥ وأنتم أسعد"
+        ? `${BRAND_NAME_AR} | حيوانات أليفة سعيدة ♥ وأنتم أسعد`
         : "Pawvia | Happy Pets ♥ Happier You",
-      template: isArabic ? "%s | بافيا" : "%s | Pawvia",
+      template: isArabic ? `%s | ${BRAND_NAME_AR}` : "%s | Pawvia",
     },
     description: isArabic
-      ? "متجر بافيا لإكسسوارات وملابس الحيوانات الأليفة في الكويت."
+      ? `متجر ${BRAND_NAME_AR} لإكسسوارات وملابس الحيوانات الأليفة في الكويت.`
       : "Pawvia boutique pet accessories, winter knitwear & more, delivered across Kuwait.",
     alternates: {
       canonical: `/${locale}`,
@@ -107,6 +109,7 @@ export default async function StoreLocaleLayout({
   ]);
   const isArabic = locale === "ar";
   const envCheck = validatePublicEnv();
+  const livePaymentsEnabled = isLivePaymentConfigured();
 
   const fontClasses = isArabic
     ? `${cairo.variable} ${tajawal.variable} ${pacifico.variable}`
@@ -141,8 +144,12 @@ export default async function StoreLocaleLayout({
             {envCheck.ok ? children : <SetupErrorScreen envResult={envCheck} />}
           </div>
 
-          <Footer locale={locale} categoryCounts={counts.categories} />
-          <CartDrawer locale={locale} />
+          <Footer
+            locale={locale}
+            categoryCounts={counts.categories}
+            livePaymentsEnabled={livePaymentsEnabled}
+          />
+          <CartDrawer locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
           <WhatsAppFloat locale={locale} />
           <ToastViewport />
           {process.env.NODE_ENV === "development" && <DevHealthBadge />}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
+import { isLivePaymentConfigured } from "@/lib/payments";
 import { getActiveBanner } from "@/lib/supabase/banners";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { getFeaturedProducts } from "@/lib/supabase/products";
@@ -43,10 +44,12 @@ export default async function HomePage({
     getActiveCatalogCounts(),
   ]);
 
+  const livePaymentsEnabled = isLivePaymentConfigured();
+
   return (
     <main>
       <HeroSection locale={locale} />
-      <TrustBar locale={locale} />
+      <TrustBar locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
       <CategoryGrid counts={counts.categories} />
       <PetStrip counts={counts.pets} />
       <FeaturedSection

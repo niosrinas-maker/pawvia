@@ -77,6 +77,10 @@
   "trustBar": {
     "knet": "KNET & Apple Pay Ready",
     "knetSub": "Encrypted Kuwait checkout",
+    "codAndWhatsApp": "Cash on Delivery & WhatsApp Ordering",
+    "codAndWhatsAppSub": "Pay at your door or via direct chat",
+    "exchanges": "7-Day Size Exchanges",
+    "exchangesSub": "Easy Kuwait courier size swap",
     "cod": "Cash on Delivery",
     "codSub": "Pay comfortably at your door",
     "delivery": "Fast Kuwait Delivery",
@@ -255,6 +259,7 @@
     "returnsLink": "Returns & Size Exchanges",
     "termsLink": "Terms & Conditions",
     "privacyLink": "Privacy Policy",
+    "aboutLink": "About & Contact",
     "deliveryTitle": "Kuwait Delivery",
     "deliveryBody": "Same-day & next-day delivery across all six Kuwait governorates. Free shipping over {amount}.",
     "paymentsTitle": "Accepted Payments",
@@ -495,5 +500,31 @@
     "readMore": "Read Article",
     "backToCorner": "Back to Care Corner",
     "relatedProducts": "Recommended Boutique Picks"
+  },
+  "trustContent": {
+    "compactEta": "Kuwait Delivery: Same-day/next-day (Express cutoff {cutoff}) · Free over {amount}",
+    "compactReturns": "7-day size exchanges on unused items with tags.",
+    "viewEtaTable": "Delivery ETAs by Governorate",
+    "promiseTitle": "Kuwait Delivery Promise & Governorate ETAs",
+    "promiseSubtitle": "Standard Kuwait delivery is {standardFee} (free over {amount}), or {expressFee} for same-day Express.",
+    "cutoffBadge": "Express daily cutoff: {cutoff}",
+    "colGovernorate": "Governorate",
+    "colStandard": "Standard Delivery",
+    "colExpress": "Express Delivery",
+    "returnsHighlight": "Unused sweaters, coats, and harnesses with original tags can be exchanged within 7 days.",
+    "readPolicy": "Read full Returns & Exchanges policy"
+  },
+  "aboutPage": {
+    "metaTitle": "About Pawvia & Contact Us",
+    "metaDescription": "Boutique pet accessories in Kuwait — customer support hours, WhatsApp concierge, and governorate delivery ETAs.",
+    "badge": "Kuwait Boutique Pet Shop",
+    "title": "About Pawvia & Contact Us",
+    "lead": "Pawvia brings warm knitwear, comfortable harnesses, collars, and curated everyday essentials to pet owners across all six Kuwait governorates.",
+    "hoursTitle": "Customer Support Hours",
+    "whatsappCta": "Message Us on WhatsApp",
+    "instagramCta": "Follow on Instagram",
+    "licenceLabel": "Kuwait Commercial Licence",
+    "policiesTitle": "Delivery & Size Exchange Promise",
+    "returnsCta": "Read Returns & Size Exchanges"
   }
 }

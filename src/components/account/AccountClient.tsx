@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
-import { STORE_CONFIG, type AppLocale } from "@/lib/config";
+import { BRAND_NAME_AR, STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
@@ -204,7 +204,7 @@ export function AccountClient({
   const waShareUrl = buildWhatsAppUrl(
     locale,
     locale === "ar"
-      ? `تسوق من متجر بافيا لإكسسوارات وملابس الحيوانات الأليفة في الكويت عبر رابطي واكسب رصيد 1.000 د.ك بعد أول طلب: ${shareLink}`
+      ? `تسوق من متجر ${BRAND_NAME_AR} لإكسسوارات وملابس الحيوانات الأليفة في الكويت عبر رابطي واكسب رصيد 1.000 د.ك بعد أول طلب: ${shareLink}`
       : `Shop Pawvia pet accessories & winter knitwear in Kuwait with my invite link and we both earn ${formatKWD(
           STORE_CONFIG.referralRewardKwd,
           "en",
@@ -244,7 +244,7 @@ export function AccountClient({
             <Wallet className="h-4 w-4" aria-hidden="true" />
             <span>{t("creditTitle")}</span>
           </div>
-          <p className="mt-2 font-display text-3xl font-bold text-chocolate">
+          <p dir="ltr" className="mt-2 inline-block font-display text-3xl font-bold text-chocolate">
             {formatKWD(creditBalanceKwd, locale)}
           </p>
           <p className="mt-1 text-xs text-chocolate-soft">{t("creditSubtitle")}</p>
@@ -323,7 +323,7 @@ export function AccountClient({
                       </Link>
                       <p className="text-xs text-chocolate-soft">
                         {new Date(order.created_at).toLocaleDateString()} ·{" "}
-                        {formatKWD(order.total_kwd, locale)}
+                        <span dir="ltr">{formatKWD(order.total_kwd, locale)}</span>
                       </p>
                     </div>
                     <Badge variant={order.status === "cancelled" ? "sale" : "bestseller"}>

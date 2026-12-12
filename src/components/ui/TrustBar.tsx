@@ -1,23 +1,41 @@
-import { ShieldCheck, Banknote, Truck, MessageCircle } from "lucide-react";
+import { ShieldCheck, Banknote, RotateCcw, Truck, MessageCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 
-export function TrustBar({ locale }: { locale: AppLocale | string }) {
+export function TrustBar({
+  locale,
+  livePaymentsEnabled = false,
+}: {
+  locale: AppLocale | string;
+  livePaymentsEnabled?: boolean;
+}) {
   const t = useTranslations("trustBar");
   const freeThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
 
   const items = [
-    {
-      icon: ShieldCheck,
-      title: t("knet"),
-      subtitle: t("knetSub"),
-    },
-    {
-      icon: Banknote,
-      title: t("cod"),
-      subtitle: t("codSub"),
-    },
+    livePaymentsEnabled
+      ? {
+          icon: ShieldCheck,
+          title: t("knet"),
+          subtitle: t("knetSub"),
+        }
+      : {
+          icon: Banknote,
+          title: t("codAndWhatsApp"),
+          subtitle: t("codAndWhatsAppSub"),
+        },
+    livePaymentsEnabled
+      ? {
+          icon: Banknote,
+          title: t("cod"),
+          subtitle: t("codSub"),
+        }
+      : {
+          icon: RotateCcw,
+          title: t("exchanges"),
+          subtitle: t("exchangesSub"),
+        },
     {
       icon: Truck,
       title: t("delivery"),
@@ -31,7 +49,7 @@ export function TrustBar({ locale }: { locale: AppLocale | string }) {
   ];
 
   return (
-    <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" aria-label={t("knet")}>
+    <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" aria-label={items[0]!.title}>
       <div
         data-testid="trust-bar"
         className="flex gap-2 overflow-x-auto rounded-[20px] border border-chocolate/10 bg-white p-2.5 shadow-paw-soft sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:rounded-[24px] sm:p-4 lg:grid-cols-4 lg:gap-4 lg:p-5"

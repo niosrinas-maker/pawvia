@@ -28,7 +28,11 @@ export function Price({
         : "text-base font-bold";
 
   return (
-    <div className={cn("inline-flex flex-wrap items-baseline gap-2", className)}>
+    <div
+      dir="ltr"
+      data-testid="price-display"
+      className={cn("inline-flex flex-wrap items-baseline gap-2", className)}
+    >
       <span className={cn(sizeClass, hasSale ? "text-blush-deep" : "text-chocolate")}>
         {formatKWD(activePrice, locale)}
       </span>

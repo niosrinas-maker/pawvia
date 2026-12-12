@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   CheckCircle2,
@@ -553,7 +554,9 @@ export function CheckoutClient({
                       <p className="text-xs text-chocolate-soft">{opt.desc}</p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-bold text-chocolate">{opt.fee}</span>
+                  <span dir="ltr" className="shrink-0 text-xs font-bold text-chocolate">
+                    {opt.fee}
+                  </span>
                 </label>
               ))}
             </div>
@@ -633,7 +636,25 @@ export function CheckoutClient({
                       onChange={() => setPaymentMethod(pm.id)}
                       className="h-4 w-4 accent-chocolate"
                     />
-                    <CreditCard className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                    {pm.id === "knet" ? (
+                      <Image
+                        src="/brand/knet-logo.svg"
+                        alt={pm.label}
+                        width={54}
+                        height={19}
+                        className="h-5 w-auto rounded-[4px]"
+                      />
+                    ) : pm.id === "apple_pay" ? (
+                      <Image
+                        src="/brand/apple-pay-logo.svg"
+                        alt={pm.label}
+                        width={54}
+                        height={19}
+                        className="h-5 w-auto rounded-[4px]"
+                      />
+                    ) : (
+                      <CreditCard className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                    )}
                     <span>{pm.label}</span>
                   </span>
                   <Badge variant="neutral">{pm.badge}</Badge>
@@ -664,7 +685,7 @@ export function CheckoutClient({
                         {[item.size, item.colorName].filter(Boolean).join(" · ")} × {item.quantity}
                       </p>
                     </div>
-                    <span className="font-bold text-chocolate">
+                    <span dir="ltr" className="font-bold text-chocolate">
                       {formatKWD(item.unitPriceKwd * item.quantity, locale)}
                     </span>
                   </div>
@@ -675,12 +696,12 @@ export function CheckoutClient({
             <div className="space-y-2 border-t border-chocolate/10 pt-3 text-sm">
               <div className="flex justify-between text-chocolate-soft">
                 <span>{tCart("subtotal")}</span>
-                <span>{formatKWD(pricing.subtotalKwd, locale)}</span>
+                <span dir="ltr">{formatKWD(pricing.subtotalKwd, locale)}</span>
               </div>
               {pricing.bundleDiscountKwd > 0 && (
                 <div className="flex justify-between font-semibold text-blush-deep">
                   <span>{tCart("bundleSavings")}</span>
-                  <span>-{formatKWD(pricing.bundleDiscountKwd, locale)}</span>
+                  <span dir="ltr">-{formatKWD(pricing.bundleDiscountKwd, locale)}</span>
                 </div>
               )}
               {pricing.couponDiscountKwd > 0 && (
@@ -688,7 +709,7 @@ export function CheckoutClient({
                   <span>
                     {tCart("couponSavings")} ({appliedCoupon?.code})
                   </span>
-                  <span>-{formatKWD(pricing.couponDiscountKwd, locale)}</span>
+                  <span dir="ltr">-{formatKWD(pricing.couponDiscountKwd, locale)}</span>
                 </div>
               )}
               <div className="flex justify-between text-chocolate-soft">
@@ -696,7 +717,7 @@ export function CheckoutClient({
                   <Truck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{tCart("deliveryEstimate")}</span>
                 </span>
-                <span>
+                <span dir={pricing.deliveryFeeKwd === 0 ? undefined : "ltr"}>
                   {pricing.deliveryFeeKwd === 0
                     ? tCart("free")
                     : formatKWD(pricing.deliveryFeeKwd, locale)}
@@ -705,12 +726,12 @@ export function CheckoutClient({
               {pricing.creditUsedKwd > 0 && (
                 <div className="flex justify-between font-semibold text-success">
                   <span>{t("creditApplied")}</span>
-                  <span>-{formatKWD(pricing.creditUsedKwd, locale)}</span>
+                  <span dir="ltr">-{formatKWD(pricing.creditUsedKwd, locale)}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-chocolate/10 pt-2.5 font-display text-xl font-bold text-chocolate">
                 <span>{tCart("total")}</span>
-                <span>{formatKWD(pricing.totalKwd, locale)}</span>
+                <span dir="ltr">{formatKWD(pricing.totalKwd, locale)}</span>
               </div>
             </div>
 

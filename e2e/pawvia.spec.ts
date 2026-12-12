@@ -520,6 +520,140 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Arabic copy, Kuwait trust content, payment gating, and RTL QA at 390px and 1280px", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+
+    // 1. Live payment claim is gated when no live gateway is configured
+    await page.goto("/en", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("trust-bar")).toContainText(
+      /Cash on Delivery & WhatsApp Ordering/i,
+    );
+    await expect(page.getByText(/KNET & Apple Pay Ready/i)).toHaveCount(0);
+
+    // 2. Bilingual About/Contact & Shipping pages show Kuwait hours, cutoff, and 6 governorates
+    for (const loc of ["en", "ar"] as const) {
+      await page.goto(`/${loc}/about`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("delivery-promise-full")).toBeVisible();
+      await expect(page.getByTestId("delivery-promise-full").locator("tbody tr")).toHaveCount(6);
+      await page.goto(`/${loc}/shipping`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("delivery-promise-full")).toBeVisible();
+    }
+
+    // 3. Seed an item into cart for Cart Drawer & Checkout RTL inspection
+    await page.goto("/ar/product/nordic-fair-isle-knit-sweater", { waitUntil: "load" });
+    await expect(page.getByTestId("price-display").first()).toHaveAttribute("dir", "ltr");
+    await expect(page.getByTestId("price-display").first()).toContainText("3.900 د.ك");
+    await page.getByRole("button", { name: "XS", exact: true }).click();
+    await page.getByRole("button", { name: /أضف إلى السلة/i }).click();
+
+    // 4. Full RTL QA across 390px and 1280px for home, shop, PDP, cart drawer, checkout, account
+    for (const width of [390, 1280] as const) {
+      await page.setViewportSize({ width, height: 844 });
+
+      const rtlRoutes = [
+        { key: "home", path: "/ar" },
+        { key: "shop", path: "/ar/shop" },
+        { key: "pdp", path: "/ar/product/nordic-fair-isle-knit-sweater" },
+        { key: "checkout", path: "/ar/checkout" },
+        { key: "account", path: "/ar/account" },
+      ] as const;
+
+      for (const route of rtlRoutes) {
+        await page.goto(route.path, { waitUntil: "load" });
+        await page.evaluate(() => document.fonts.ready);
+
+        await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+        await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+
+        // No horizontal scroll
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `RTL overflow at ${width}px on ${route.path}`).toBeLessThanOrEqual(1);
+
+        // Directional icons with rtl:rotate-180 actually mirror (CSS `rotate: 180deg` or `transform`)
+        const unmirroredCount = await page.evaluate(() => {
+          return Array.from(document.querySelectorAll("svg.rtl\\:rotate-180"))
+            .filter((el) => {
+              const s = getComputedStyle(el);
+              const hasRotate = Boolean(s.rotate && s.rotate !== "none" && s.rotate !== "0deg");
+              const hasTransform = Boolean(s.transform && s.transform !== "none");
+              return !hasRotate && !hasTransform;
+            })
+            .length;
+        });
+        expect(unmirroredCount, `Unmirrored rtl:rotate-180 SVGs on ${route.path}`).toBe(0);
+
+        if (route.key === "pdp") {
+          // Breadcrumb separator icons mirrored + KWD price LTR in RTL
+          await expect(page.getByTestId("pdp-breadcrumb").locator("svg").first()).toHaveClass(
+            /rtl:rotate-180/,
+          );
+          await expect(page.getByTestId("price-display").first()).toHaveAttribute("dir", "ltr");
+          await expect(page.getByTestId("price-display").first()).toContainText("3.900 د.ك");
+          await expect(page.getByTestId("delivery-promise-compact")).toBeVisible();
+
+          // Switch to Flat-Lay View and check carousel chevron mirroring
+          await page.getByRole("tab", { name: /تصوير الاستوديو/i }).click();
+          await expect(page.getByTestId("showcase-prev").locator("svg")).toHaveClass(
+            /rtl:rotate-180/,
+          );
+          await expect(page.getByTestId("showcase-next").locator("svg")).toHaveClass(
+            /rtl:rotate-180/,
+          );
+        }
+
+        if (route.key === "checkout") {
+          // Phone (+965) and total price render dir="ltr" inside RTL
+          await expect(page.locator("#chk-phone").locator("..")).toHaveAttribute("dir", "ltr");
+          await expect(page.locator('aside [dir="ltr"]').first()).toBeVisible();
+        }
+
+        if (process.env.E2E_SCREENSHOT_DIR) {
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/rtl-ar-${route.key}-${width}.png`,
+            fullPage: false,
+          });
+        }
+      }
+
+      // Cart Drawer RTL check (side="end" -> physical left edge & negative slide offset in RTL)
+      await page.goto("/ar/shop", { waitUntil: "load" });
+      await page.getByRole("button", { name: /سلة التسوق/i }).click();
+      const cartDialog = page.getByRole("dialog", { name: /سلة التسوق/i });
+      await expect(cartDialog).toBeVisible();
+      const cartDrawerPanel = cartDialog.locator("[data-side='end']");
+      await expect(cartDrawerPanel).toHaveAttribute("data-slide-offset", "-320");
+      await page.waitForTimeout(350);
+      const cartBox = await cartDrawerPanel.boundingBox();
+      expect(cartBox?.x ?? 999).toBeLessThanOrEqual(2);
+      await expect(cartDialog.getByTestId("delivery-promise-compact")).toBeVisible();
+
+      if (process.env.E2E_SCREENSHOT_DIR) {
+        await page.screenshot({
+          path: `${process.env.E2E_SCREENSHOT_DIR}/rtl-ar-cart-drawer-${width}.png`,
+          fullPage: false,
+        });
+      }
+      await page.keyboard.press("Escape");
+
+      // Mobile Navigation Drawer RTL check at 390px (side="start" -> physical right edge & positive slide offset)
+      if (width === 390) {
+        await page.getByRole("button", { name: /فتح قائمة التنقل/i }).click();
+        const navDialog = page.getByRole("dialog", { name: /بافيا|باوفيا/i });
+        await expect(navDialog).toBeVisible();
+        const navDrawerPanel = navDialog.locator("[data-side='start']");
+        await expect(navDrawerPanel).toHaveAttribute("data-slide-offset", "320");
+        await page.waitForTimeout(350);
+        const navBox = await navDrawerPanel.boundingBox();
+        expect(Math.abs((navBox?.x ?? 0) + (navBox?.width ?? 0) - width)).toBeLessThanOrEqual(2);
+        await page.keyboard.press("Escape");
+      }
+    }
+  });
+
   test("Optional full COD checkout + Admin status flow (runs when E2E_ADMIN_EMAIL is set)", async ({
     page,
   }) => {

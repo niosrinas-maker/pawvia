@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { BRAND_NAME_AR } from "@/lib/config";
 
 export type LegalDocKey = "terms" | "privacy" | "returns" | "shipping";
 
@@ -16,13 +17,13 @@ const LEGAL_META: Record<
     titleEn: "Terms & Conditions",
     titleAr: "الشروط والأحكام",
     descEn: "Pawvia Kuwait terms of service, pricing, and ordering guidelines.",
-    descAr: "شروط الخدمة والطلبات والأسعار في متجر بافيا الكويت.",
+    descAr: `شروط الخدمة والطلبات والأسعار في متجر ${BRAND_NAME_AR} الكويت.`,
   },
   privacy: {
     titleEn: "Privacy Policy",
     titleAr: "سياسة الخصوصية",
     descEn: "How Pawvia protects your customer, delivery, and pet profile data.",
-    descAr: "كيف يحمي متجر بافيا بيانات العملاء والتوصيل وملفات الحيوانات الأليفة.",
+    descAr: `كيف يحمي متجر ${BRAND_NAME_AR} بيانات العملاء والتوصيل وملفات الحيوانات الأليفة.`,
   },
   returns: {
     titleEn: "Returns & Size Exchange Policy",
@@ -50,5 +51,6 @@ export function getLegalMeta(docKey: LegalDocKey, locale: string) {
 export async function getLegalMarkdown(docKey: LegalDocKey, locale: string): Promise<string> {
   const lang = locale === "ar" ? "ar" : "en";
   const filePath = path.join(process.cwd(), "src", "content", "legal", `${docKey}.${lang}.md`);
-  return readFile(filePath, "utf8");
+  const raw = await readFile(filePath, "utf8");
+  return lang === "ar" ? raw.replaceAll("{{BRAND_NAME_AR}}", BRAND_NAME_AR) : raw;
 }

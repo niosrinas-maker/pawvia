@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check, Info, MessageCircle, Ruler } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { AppLocale } from "@/lib/config";
+import { BRAND_NAME_AR, type AppLocale } from "@/lib/config";
 import {
   recommendPetSize,
   resolveEffectiveSizeChart,
@@ -73,7 +73,7 @@ export function SizeCalculator({
   const whatsappUrl = buildWhatsAppUrl(
     locale,
     locale === "ar"
-      ? "مرحباً بافيا! مقاسات أليفي أكبر من XL، هل يمكنكم مساعدتي في اختيار المقاس المناسب؟"
+      ? `مرحباً ${BRAND_NAME_AR}! مقاسات أليفي أكبر من XL، هل يمكنكم مساعدتي في اختيار المقاس المناسب؟`
       : "Hi Pawvia! My pet's measurements exceed XL — could you help me find a fitting option?",
   );
 

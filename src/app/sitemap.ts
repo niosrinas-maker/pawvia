@@ -22,6 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${siteUrl}/${locale}/size-guide`, changeFrequency: "monthly", priority: 0.7 },
       { url: `${siteUrl}/${locale}/care-corner`, changeFrequency: "weekly", priority: 0.75 },
       { url: `${siteUrl}/${locale}/vip`, changeFrequency: "monthly", priority: 0.7 },
+      { url: `${siteUrl}/${locale}/about`, changeFrequency: "monthly", priority: 0.6 },
       { url: `${siteUrl}/${locale}/terms`, changeFrequency: "monthly", priority: 0.4 },
       { url: `${siteUrl}/${locale}/privacy`, changeFrequency: "monthly", priority: 0.4 },
       { url: `${siteUrl}/${locale}/returns`, changeFrequency: "monthly", priority: 0.5 },
