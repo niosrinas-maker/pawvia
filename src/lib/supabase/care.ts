@@ -15,7 +15,7 @@ export const FALLBACK_CARE_ARTICLES: CareArticleRow[] = [
       "## Why Pets Need Light Layers in Kuwait\n\nEven though Kuwait winters are mild by day, evening desert breezes and chilled indoor AC can leave short-haired dogs and indoor cats shivering.\n\n- **Choose breathable yarns:** Soft acrylic-cotton knits keep warmth in without trapping excess moisture.\n- **Check underarm mobility:** Look for ribbed cuffs that stretch gently around the chest and shoulders.\n- **Plush coats for late walks:** Switch to a fleece-lined harness coat for breezy Corniche strolls.\n\n[Browse Winter Clothing](/en/shop/clothing)",
     body_ar:
       "## لماذا تحتاج الحيوانات الأليفة لطبقات دافئة في شتاء الكويت\n\nرغم اعتدال نهار الشتاء في الكويت، إلا أن نسيم المساء البارد وهواء المكيفات قد يسبب البرودة للكلاب قصيرة الشعر والقطط المنزلية.\n\n- **اختر خيوطاً تسمح بالتهوية:** الكنزات المحبوكة الناعمة تحفظ الدفء دون حبس الرطوبة.\n- **تأكد من حرية الحركة:** الأساور المضلعة تمنح راحة مثالية حول الصدر والأكتاف.\n- **معاطف القطيفة للمشي المسائي:** مثالية للنزهات المسائية على الواجهة البحرية.\n\n[تصفح الملابس الشتوية](/ar/shop/clothing)",
-    cover_url: "/demo/nordic-black-cat.jpg",
+    cover_url: "/demo/crops/hero-cat.webp",
     tags: ["winter", "knitwear", "kuwait"],
     published: true,
     published_at: "2026-12-01T10:00:00Z",
@@ -35,7 +35,7 @@ export const FALLBACK_CARE_ARTICLES: CareArticleRow[] = [
       "## The 5-Second Pavement Test\n\nBefore stepping out in Kuwait summer heat, place the back of your hand on the asphalt for five seconds. If it feels too hot for your hand, it is too hot for paws.\n\n- **Walk at dawn or after sunset:** Early morning and late evening walks keep your pet safe and cool.\n- **Hydration & quick rinses:** Keep fresh water handy and wipe paws after sandy walks.\n- **Indoor enrichment:** Rotate squeaky toys and rope chews indoors when midday heat peaks.\n\n[Explore Toys & Walk Gear](/en/shop/toys)",
     body_ar:
       "## اختبار الخمس ثوانٍ للأرصفة\n\nقبل الخروج في حرارة صيف الكويت، ضع ظهر يدك على الرصيف لمدة خمس ثوانٍ؛ إذا كان ساخناً على يدك فهو مؤذٍ لكفوف أليفك.\n\n- **المشي فجراً أو بعد الغروب:** الأوقات الباردة تحمي أليفك من الإجهاد الحراري.\n- **الترطيب المستمر:** احمل معك ماءً عذباً وامسح الكفوف بعد المشي على الرمل.\n- **ألعاب منزلية ممتعة:** استبدل جولات الظهيرة بألعاب المضغ والتسلية داخل المنزل.\n\n[اكتشف الألعاب ومستلزمات المشي](/ar/shop/toys)",
-    cover_url: "/demo/pink-bow-main.jpg",
+    cover_url: "/demo/crops/pink-bow-main.webp",
     tags: ["summer", "paw-care", "kuwait"],
     published: true,
     published_at: "2026-12-02T10:00:00Z",
@@ -55,7 +55,7 @@ export const FALLBACK_CARE_ARTICLES: CareArticleRow[] = [
       "## Three Quick Measurements\n\nGrab a soft fabric tape measure while your dog or cat is standing calmly:\n\n1. **Neck Girth:** Measure loosely around the collar line.\n2. **Chest Girth:** Measure the widest part of the ribcage behind the front legs.\n3. **Back Length:** Measure from the base of the neck to the base of the tail.\n\nReady to find your match? [Open the Smart Size Calculator](/en/size-guide)",
     body_ar:
       "## ثلاثة قياسات سريعة\n\nاستخدم شريط قياس قماشي مرن أثناء وقوف أليفك بهدوء:\n\n1. **محيط الرقبة:** قِس برفق حول موضع الطوق.\n2. **محيط الصدر:** قِس أوسع جزء من القفص الصدري خلف الأرجل الأمامية.\n3. **طول الظهر:** قِس من قاعدة الرقبة حتى بداية الذيل.\n\nجاهز لمعرفة المقاس؟ [افتح حاسبة المقاسات الذكية](/ar/size-guide)",
-    cover_url: "/demo/plush-hood-collage.jpg",
+    cover_url: "/demo/crops/plush-hood-main.webp",
     tags: ["sizing", "fit-guide", "clothing"],
     published: true,
     published_at: "2026-12-03T10:00:00Z",

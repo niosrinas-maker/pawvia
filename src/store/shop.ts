@@ -32,8 +32,10 @@ interface ShopState {
   appliedCoupon: CouponInput | null;
   activePet: ActivePetSummary | null;
   cartDrawerOpen: boolean;
+  pdpStickyBarVisible: boolean;
   openCartDrawer: () => void;
   closeCartDrawer: () => void;
+  setPdpStickyBarVisible: (visible: boolean) => void;
   addToCart: (item: Omit<CartItem, "quantity">, qty?: number) => void;
   updateQuantity: (productId: string, variantId: string | null, qty: number) => void;
   removeFromCart: (productId: string, variantId: string | null) => void;
@@ -51,8 +53,10 @@ export const useShopStore = create<ShopState>()(
       appliedCoupon: null,
       activePet: null,
       cartDrawerOpen: false,
+      pdpStickyBarVisible: false,
       openCartDrawer: () => set({ cartDrawerOpen: true }),
       closeCartDrawer: () => set({ cartDrawerOpen: false }),
+      setPdpStickyBarVisible: (visible) => set({ pdpStickyBarVisible: visible }),
       addToCart: (item, qty = 1) =>
         set((state) => {
           const existingIndex = state.cart.findIndex(

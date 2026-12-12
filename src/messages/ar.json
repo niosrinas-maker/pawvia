@@ -71,7 +71,8 @@
     "staticTag": "مختارات البوتيك الدافئة",
     "orbitCard1": "حياكة نورديك",
     "orbitCard2": "فيونكة وردية",
-    "orbitCard3": "تعليقة بصمة"
+    "orbitCard3": "تعليقة بصمة",
+    "featuredChip": "حياكة نورديك · من {price}"
   },
   "trustBar": {
     "knet": "دفع آمن عبر كي نت وآبل باي",
@@ -237,7 +238,12 @@
     "relatedTitle": "قد يعجبك أيضاً",
     "sizeAppliedToast": "تم اختيار مقاس {size} لك!",
     "beFirstReview": "كن أول من يقيّم هذا المنتج",
-    "chooseSizeHint": "اختر المقاس"
+    "chooseSizeHint": "اختر المقاس",
+    "returnPolicyLine": "استبدال سهل للمقاسات خلال 7 أيام للقطع غير المستخدمة",
+    "bundleCombinedLabel": "سعر الباقة معاً:",
+    "addBothCta": "أضف الاثنين",
+    "addedBothToast": "تمت إضافة القطعتين معاً إلى السلة!",
+    "selectSizeForBundle": "يرجى اختيار المقاس أولاً لإضافة الباقة."
   },
   "footer": {
     "about": "تقدم بافيا أزياء وإكسسوارات حيوانات أليفة بطابع بوتيك دافئ وجودة عالية لعائلات الكويت.",

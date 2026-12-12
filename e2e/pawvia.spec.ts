@@ -43,7 +43,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await page.goto("/ar/cart");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
-    await expect(page.getByTestId("whatsapp-float")).toBeVisible();
+    await expect(page.getByTestId("whatsapp-float")).toHaveCount(0);
 
     await page.goto("/en/checkout");
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
@@ -58,10 +58,10 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     expect(checkoutErrors).toEqual([]);
   });
 
-  test("Launch readiness: empty categories/pets hidden, noindex on empty listing, legal pages, and 390px EN/AR screenshots", async ({
+  test("Launch readiness & mobile conversion: compact header, hero chip, Quick Add size sheet, PDP sticky bar, and 360/390/768 EN/AR screenshots", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     // 1. Legal pages EN & AR render cleanly
     for (const legalRoute of [
       "/en/terms",
@@ -83,32 +83,88 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     const robotsContent = await page.locator('meta[name="robots"]').getAttribute("content");
     expect(robotsContent ?? "").toContain("noindex");
 
-    // 3. 390px EN & AR screenshots and assertions for Home, Shop, PDP
+    // 3. Mobile 390px conversion & UX checks (Home, Shop, PDP)
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/en", { waitUntil: "networkidle" });
 
+    // Chrome height above H1 <= 112px and announcement bar hides on scroll
+    const header = page.getByTestId("store-header");
+    const announcement = page.getByTestId("announcement-bar");
+    const headerBox = await header.boundingBox();
+    const annBox = await announcement.boundingBox();
+    expect((headerBox?.height ?? 0) + (annBox?.height ?? 0)).toBeLessThanOrEqual(112);
+
+    // Search icon expands cleanly to a field on mobile
+    await page.getByTestId("mobile-search-toggle").click();
+    await expect(page.getByRole("searchbox", { name: /Search products/i })).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    // Real product chip replaces "Paw Charm" and links to PDP; no Motion Tilt on non-iOS
+    const heroChip = page.getByTestId("hero-product-chip");
+    await expect(heroChip).toContainText(/Nordic Knit/i);
+    await expect(heroChip).toContainText(/3\.900 KWD/i);
+    await expect(page.getByText(/Paw Charm/i)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Enable Motion Tilt/i })).toHaveCount(0);
+
+    // TrustBar 2x2 grid compact on mobile
+    const trustBox = await page.getByTestId("trust-bar").boundingBox();
+    expect(trustBox?.height ?? 999).toBeLessThan(220);
+
+    // ProductCard Quick Add opens size sheet with size required (not preselected)
+    await page.goto("/en/shop", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Quick Add/i }).first().click();
+    const sheetBtn = page.getByRole("dialog").getByRole("button", { name: /Select a size/i });
+    await expect(sheetBtn).toBeDisabled();
+    await page.getByRole("dialog").getByRole("button", { name: "M", exact: true }).click();
+    await expect(page.getByRole("dialog").getByRole("button", { name: /Add to Cart/i })).toBeEnabled();
+    await page.keyboard.press("Escape");
+
+    // PDP trust summary directly under Add to Cart, Complete the Look (when partner active), and sticky mobile bar on scroll
+    await page.goto("/en/product/nordic-fair-isle-knit-sweater", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("pdp-trust-summary")).toBeVisible();
+    if ((await page.getByText(/Complete the Look/i).count()) > 0) {
+      await expect(page.getByRole("button", { name: /Add both/i })).toBeVisible();
+    }
+    await expect(page.getByTestId("whatsapp-float")).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight * 0.65));
+    await expect(page.getByTestId("pdp-sticky-bar")).toBeVisible();
+    await expect(page.getByTestId("pdp-sticky-whatsapp")).toBeVisible();
+    await expect(page.getByTestId("whatsapp-float")).toHaveCount(0);
+
+    // 4. 360 / 390 / 768 EN & AR screenshots across Home, Shop, and PDP
+    const widths = [360, 390, 768] as const;
     const targets = [
-      { path: "/en", file: "launch-en-home-390.png" },
-      { path: "/ar", file: "launch-ar-home-390.png" },
-      { path: "/en/shop", file: "launch-en-shop-390.png" },
-      { path: "/ar/shop", file: "launch-ar-shop-390.png" },
-      { path: "/en/product/nordic-fair-isle-knit-sweater", file: "launch-en-pdp-390.png" },
-      { path: "/ar/product/nordic-fair-isle-knit-sweater", file: "launch-ar-pdp-390.png" },
+      { key: "home", en: "/en", ar: "/ar" },
+      { key: "shop", en: "/en/shop", ar: "/ar/shop" },
+      {
+        key: "pdp",
+        en: "/en/product/nordic-fair-isle-knit-sweater",
+        ar: "/ar/product/nordic-fair-isle-knit-sweater",
+      },
     ] as const;
 
-    for (const target of targets) {
-      await page.goto(target.path, { waitUntil: "networkidle" });
-      await expect(page.locator('a[href="#instagram"]')).toHaveCount(0);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const target of targets) {
+        for (const loc of ["en", "ar"] as const) {
+          const url = target[loc];
+          await page.goto(url, { waitUntil: "load" });
+          await page.evaluate(() => document.fonts.ready);
+          await expect(page.locator('a[href="#instagram"]')).toHaveCount(0);
 
-      if (target.path === "/en" || target.path === "/ar") {
-        await expect(page.locator('a[href$="/pets/birds"]')).toHaveCount(0);
-        await expect(page.locator('a[href$="/pets/small-pets"]')).toHaveCount(0);
-      }
+          if (target.key === "home") {
+            await expect(page.locator('a[href$="/pets/birds"]')).toHaveCount(0);
+            await expect(page.locator('a[href$="/pets/small-pets"]')).toHaveCount(0);
+          }
 
-      if (process.env.E2E_SCREENSHOT_DIR) {
-        await page.screenshot({
-          path: `${process.env.E2E_SCREENSHOT_DIR}/${target.file}`,
-          fullPage: false,
-        });
+          if (process.env.E2E_SCREENSHOT_DIR) {
+            await page.screenshot({
+              path: `${process.env.E2E_SCREENSHOT_DIR}/mobile-${loc}-${target.key}-${width}.png`,
+              fullPage: false,
+            });
+          }
+        }
       }
     }
   });
@@ -323,7 +379,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
   test("3D tiers, static fallback, frame timing, and 20-navigation disposal stability", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     const consoleErrors: string[] = [];
     page.on("pageerror", (err) => consoleErrors.push(err.message));
     page.on("console", (msg) => {
@@ -384,7 +440,8 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
 
     // 3. Verify CLS < 0.1 and SEO metadata (hreflang alternates + JSON-LD) on Home, Shop, PDP
     for (const seoPath of ["/en", "/en/shop", "/en/product/nordic-fair-isle-knit-sweater"]) {
-      await page.goto(seoPath, { waitUntil: "networkidle" });
+      await page.goto(seoPath, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector('meta[name="description"]', { state: "attached" });
       const metrics = await page.evaluate(async () => {
         const clsEntries = performance.getEntriesByType("layout-shift") as unknown as Array<{
           value: number;

@@ -34,6 +34,7 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - [`supabase/migrations/0005_growth.sql`](./supabase/migrations/0005_growth.sql) — pet photo storage policy, `submit_review` RPC, `referrals` + delivered-order credit trigger, `admin_generate_birthday_coupons` RPC, and `care_articles` table + 3 seeded bilingual guides.
    - [`supabase/migrations/0006_grants_and_hardening.sql`](./supabase/migrations/0006_grants_and_hardening.sql) — baseline `public` schema, table, and sequence grants for `anon` and `authenticated` (with RLS remaining the strict row-level boundary).
    - [`supabase/migrations/0007_launch_readiness.sql`](./supabase/migrations/0007_launch_readiness.sql) — `product_rating_summary` SQL view over approved reviews, `products.size_chart` column, and category-flexible `product_variants.size` constraint.
+   - [`supabase/migrations/0008_mobile_lcp_and_crops.sql`](./supabase/migrations/0008_mobile_lcp_and_crops.sql) — updates seeded hero demo products to single-angle pre-cropped WebP derivatives under `public/demo/crops/`.
 3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
    ```sql
    UPDATE auth.users

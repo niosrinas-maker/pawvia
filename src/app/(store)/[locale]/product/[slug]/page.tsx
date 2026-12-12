@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { resolveImageUrl } from "@/lib/images";
@@ -8,6 +10,22 @@ import { createPublicServerClient, createSessionServerClient } from "@/lib/supab
 import type { PetProfileRow, PetType, ProductSize, ReviewRow } from "@/types/db";
 import { isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
 import { ProductDetailClient } from "@/components/product/ProductDetailClient";
+
+const getCachedApprovedReviews = unstable_cache(
+  async (productId: string): Promise<ReviewRow[]> => {
+    const publicSb = createPublicServerClient();
+    if (!publicSb) return [];
+    const { data } = await publicSb
+      .from("reviews")
+      .select("*")
+      .eq("product_id", productId)
+      .eq("status", "approved")
+      .order("created_at", { ascending: false });
+    return (data ?? []) as unknown as ReviewRow[];
+  },
+  ["approved-product-reviews"],
+  { revalidate: 30, tags: ["catalog-counts"] },
+);
 
 export async function generateMetadata({
   params,
@@ -58,57 +76,53 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  let reviews: ReviewRow[] = [];
+  const reviews = await getCachedApprovedReviews(product.id);
   let isSignedIn = false;
   let matchedPet: { name: string; recommendedSize: ProductSize; species: PetType } | null = null;
 
-  const publicSb = createPublicServerClient();
-  if (publicSb) {
-    const { data: revData } = await publicSb
-      .from("reviews")
-      .select("*")
-      .eq("product_id", product.id)
-      .eq("status", "approved")
-      .order("created_at", { ascending: false });
-    reviews = (revData ?? []) as unknown as ReviewRow[];
-  }
+  const cookieStore = await cookies();
+  const hasAuthCookie = cookieStore.getAll().some((c) => c.name.startsWith("sb-"));
 
-  const sessionSb = await createSessionServerClient();
-  if (sessionSb) {
-    const {
-      data: { user },
-    } = await sessionSb.auth.getUser();
-    isSignedIn = Boolean(user);
-    if (user && product.category === "clothing") {
-      const { data: petsData } = await sessionSb
-        .from("pet_profiles")
-        .select("name, species, recommended_size")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: true });
+  if (hasAuthCookie) {
+    const sessionSb = await createSessionServerClient();
+    if (sessionSb) {
+      const {
+        data: { user },
+      } = await sessionSb.auth.getUser();
+      isSignedIn = Boolean(user);
+      if (user && product.category === "clothing") {
+        const { data: petsData } = await sessionSb
+          .from("pet_profiles")
+          .select("name, species, recommended_size")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true });
 
-      const pets = (petsData ?? []) as unknown as Array<
-        Pick<PetProfileRow, "name" | "species" | "recommended_size">
-      >;
-      const match = pets.find(
-        (pet) =>
-          pet.recommended_size &&
-          product.pet_types.includes(pet.species) &&
-          (product.product_variants ?? []).some(
-            (v) => v.size === pet.recommended_size && v.stock_qty > 0,
-          ),
-      );
-      if (match && match.recommended_size) {
-        matchedPet = {
-          name: match.name,
-          recommendedSize: match.recommended_size,
-          species: match.species,
-        };
+        const pets = (petsData ?? []) as unknown as Array<
+          Pick<PetProfileRow, "name" | "species" | "recommended_size">
+        >;
+        const match = pets.find(
+          (pet) =>
+            pet.recommended_size &&
+            product.pet_types.includes(pet.species) &&
+            (product.product_variants ?? []).some(
+              (v) => v.size === pet.recommended_size && v.stock_qty > 0,
+            ),
+        );
+        if (match && match.recommended_size) {
+          matchedPet = {
+            name: match.name,
+            recommendedSize: match.recommended_size,
+            species: match.species,
+          };
+        }
       }
     }
   }
 
-  // Single source of truth for ratings: SQL view product_rating_summary
-  const ratingMap = await getProductRatingSummaries([product.id]);
+  // Single source of truth for ratings: SQL view product_rating_summary (avoid duplicate query if already attached)
+  const ratingMap = product.rating_summary
+    ? { [product.id]: product.rating_summary }
+    : await getProductRatingSummaries([product.id]);
   const ratingSummary =
     product.rating_summary ??
     ratingMap[product.id] ??

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -72,6 +73,23 @@ function useClientTier(forced?: RenderTier): RenderTier {
     () => "static",
   );
   return forced ?? detected;
+}
+
+function useNeedsMotionPermission(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => {
+      const doe = window.DeviceOrientationEvent as unknown as
+        | { requestPermission?: () => Promise<"granted" | "denied"> }
+        | undefined;
+      const hasRequestPermission = Boolean(doe && typeof doe.requestPermission === "function");
+      const isIos =
+        /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      return hasRequestPermission && isIos;
+    },
+    () => false,
+  );
 }
 
 const STAGE_CLASSES: Record<StageTheme, string> = {
@@ -148,14 +166,14 @@ function buildGalleryEntries(
   return list.length > 0 ? list : [product.images.main];
 }
 
-export function ProductShowcase(props: ProductShowcaseProps) {
+export const ProductShowcase = memo(function ProductShowcase(props: ProductShowcaseProps) {
   return (
     <ProductShowcaseInner
       key={`${props.product.id}-${props.mode}`}
       {...props}
     />
   );
-}
+});
 
 function ProductShowcaseInner({
   product,
@@ -168,6 +186,7 @@ function ProductShowcaseInner({
   const tCommon = useTranslations("common");
   const reduced = useSafeReducedMotion();
   const tier = useClientTier(previewOptions?.forceTier);
+  const needsMotionPermission = useNeedsMotionPermission();
   const stageRef = useRef<HTMLDivElement>(null);
 
   const animConfig = config ?? product.animation_config;
@@ -329,12 +348,22 @@ function ProductShowcaseInner({
     entry: ImageEntry,
     label: string,
     isPriority = false,
-    sizes = "(max-width: 768px) 92vw, 440px",
+    sizes = "(max-width: 768px) 86vw, 340px",
+    imgClassName = "object-contain p-2",
   ) => {
     if (isPlaceholderImageEntry(entry)) {
       return <ProductPlaceholder category={product.category} label={label} />;
     }
-    return <CroppedImage entry={entry} alt={label} priority={isPriority} sizes={sizes} />;
+    return (
+      <CroppedImage
+        entry={entry}
+        alt={label}
+        priority={isPriority}
+        fetchPriority={isPriority ? "high" : undefined}
+        sizes={sizes}
+        imgClassName={imgClassName}
+      />
+    );
   };
 
   // Render Preset Content inside Interactive 3D Mode
@@ -402,7 +431,7 @@ function ProductShowcaseInner({
           >
             <motion.div
               key={turntableIndex}
-              initial={reduced ? false : { opacity: 0.6, scale: 0.98 }}
+              initial={false}
               animate={{
                 opacity: 1,
                 scale: 1,
@@ -467,7 +496,7 @@ function ProductShowcaseInner({
             />
           </motion.div>
 
-          {!motionEnabled && (
+          {needsMotionPermission && !motionEnabled && (
             <button
               type="button"
               onClick={async () => {
@@ -481,11 +510,9 @@ function ProductShowcaseInner({
                   } catch {
                     // touch fallback stays active
                   }
-                } else {
-                  setMotionEnabled(true);
                 }
               }}
-              className="absolute bottom-3 start-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-bold text-chocolate shadow-paw-soft hover:bg-peach cursor-pointer"
+              className="absolute bottom-3 start-3 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-2 text-xs font-bold text-chocolate shadow-paw-soft hover:bg-peach cursor-pointer"
             >
               <Smartphone className="h-3.5 w-3.5 text-blush-deep" aria-hidden="true" />
               <span>{t("tiltHint")}</span>

@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Heart,
   MessageCircle,
   Minus,
   Plus,
+  RotateCcw,
   Ruler,
   ShoppingBag,
   Sparkles,
@@ -19,6 +20,7 @@ import { cn } from "@/lib/cn";
 import { shouldShowDemoContent } from "@/lib/env";
 import { formatKWD } from "@/lib/format/currency";
 import { resolveImageUrl } from "@/lib/images";
+import { roundKwd } from "@/lib/pricing";
 import type { GarmentType, SizeGuideSpecies } from "@/lib/size-guide";
 import { getCategoryVariantSchema } from "@/lib/variants";
 import { buildProductWhatsAppUrl } from "@/lib/whatsapp";
@@ -75,11 +77,13 @@ export function ProductDetailClient({
   const tProduct = useTranslations("product");
   const tCommon = useTranslations("common");
   const tNav = useTranslations("nav");
+  const tFooter = useTranslations("footer");
   const { toast } = useToast();
 
   const addToCart = useShopStore((s) => s.addToCart);
   const wishlistIds = useShopStore((s) => s.wishlistIds);
   const toggleWishlist = useShopStore((s) => s.toggleWishlist);
+  const setPdpStickyBarVisible = useShopStore((s) => s.setPdpStickyBarVisible);
 
   const isArabic = locale === "ar";
   const isRtl = isArabic;
@@ -108,7 +112,45 @@ export function ProductDetailClient({
   const [quantity, setQuantity] = useState<number>(1);
   const [sizeDrawerOpen, setSizeDrawerOpen] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<"desc" | "care" | "delivery">("desc");
+  const [stickyBarActive, setStickyBarActive] = useState(false);
   const sizeChipsRef = useRef<HTMLDivElement>(null);
+  const mainCtaRowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const node = mainCtaRowRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+
+    const updateFromRect = (isIntersecting: boolean, top: number) => {
+      const isMobile = window.innerWidth < 1024;
+      const shouldShow = isMobile && !isIntersecting && top < 0;
+      setStickyBarActive(shouldShow);
+      setPdpStickyBarVisible(shouldShow);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          updateFromRect(entry.isIntersecting, entry.boundingClientRect.top);
+        }
+      },
+      { threshold: 0 },
+    );
+    observer.observe(node);
+
+    const onResize = () => {
+      const rect = node.getBoundingClientRect();
+      const visible = rect.bottom > 0 && rect.top < window.innerHeight;
+      updateFromRect(visible, rect.top);
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", onResize);
+      setPdpStickyBarVisible(false);
+    };
+  }, [setPdpStickyBarVisible]);
 
   const uniqueColors = useMemo(
     () => Array.from(new Map(variants.map((v) => [v.color_hex, v])).values()),
@@ -412,7 +454,7 @@ export function ProductDetailClient({
 
           {/* Quantity + Add to Cart + Wishlist + WhatsApp */}
           <div className="space-y-3 pt-2">
-            <div className="flex flex-wrap items-center gap-3">
+            <div ref={mainCtaRowRef} className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center rounded-full border border-chocolate/15 bg-white p-1 shadow-paw-soft">
                 <button
                   type="button"
@@ -487,12 +529,42 @@ export function ProductDetailClient({
               <MessageCircle className="h-4.5 w-4.5" aria-hidden="true" />
               <span>{t("orderWhatsApp")}</span>
             </a>
-          </div>
 
-          {/* Delivery Estimate Line */}
-          <div className="flex items-center gap-3 rounded-[18px] border border-chocolate/10 bg-peach/60 px-4 py-3 text-sm text-chocolate">
-            <Truck className="h-5 w-5 shrink-0 text-blush-deep" aria-hidden="true" />
-            <span>{t("deliveryEstimate", { amount: freeThreshold })}</span>
+            {/* Delivery ETA, Return Policy Line & Payment Logos directly under Add to Cart */}
+            <div
+              data-testid="pdp-trust-summary"
+              className="space-y-2.5 rounded-[18px] border border-chocolate/10 bg-peach/55 px-4 py-3 text-xs text-chocolate"
+            >
+              <div className="flex items-center gap-2.5 font-semibold">
+                <Truck className="h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
+                <span>{t("deliveryEstimate", { amount: freeThreshold })}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <RotateCcw className="h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
+                <span>
+                  {t("returnPolicyLine")}{" "}
+                  <Link href="/returns" className="font-bold text-blush-deep underline-offset-2 hover:underline">
+                    {tFooter("returnsLink")}
+                  </Link>
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5" aria-label={tFooter("paymentsTitle")}>
+                {[
+                  tFooter("paymentKnet"),
+                  tFooter("paymentApplePay"),
+                  tFooter("paymentVisa"),
+                  tFooter("paymentMastercard"),
+                  tFooter("paymentCod"),
+                ].map((method) => (
+                  <span
+                    key={method}
+                    className="rounded-[8px] border border-chocolate/12 bg-white px-2 py-0.5 text-[11px] font-bold text-chocolate"
+                  >
+                    {method}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Accordion */}
@@ -548,56 +620,116 @@ export function ProductDetailClient({
                 {bundlePartners.map((partner) => {
                   const pName = isArabic ? partner.name_ar : partner.name_en;
                   const pPlaceholder = isPlaceholderImageEntry(partner.images.main);
-                  const pVariant = partner.product_variants[0] ?? null;
+                  const pVariant =
+                    partner.product_variants.find((v) => v.stock_qty > 0) ??
+                    partner.product_variants[0] ??
+                    null;
                   const pPrice = partner.sale_price_kwd ?? partner.price_kwd;
+                  const discountPct = product.bundle_discount_percent || 15;
+                  const combinedOriginal = roundKwd(activeUnitPrice + pPrice);
+                  const combinedSavings = roundKwd((combinedOriginal * discountPct) / 100);
+                  const combinedBundlePrice = roundKwd(combinedOriginal - combinedSavings);
+
+                  const handleAddBoth = () => {
+                    if (needsSizeSelection) {
+                      toast(t("selectSizeForBundle"), "info");
+                      sizeChipsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      const firstChip =
+                        sizeChipsRef.current?.querySelector<HTMLButtonElement>(
+                          "button:not([disabled])",
+                        );
+                      firstChip?.focus();
+                      return;
+                    }
+                    if ((!selectedVariant && variants.length > 0) || isOutOfStock) return;
+
+                    addToCart(
+                      {
+                        productId: product.id,
+                        variantId: selectedVariant?.id ?? null,
+                        slug: product.slug,
+                        nameEn: product.name_en,
+                        nameAr: product.name_ar,
+                        unitPriceKwd: activeUnitPrice,
+                        imageUrl: isPlaceholderImageEntry(product.images.main)
+                          ? ""
+                          : resolveImageUrl(product.images.main),
+                        size: selectedVariant?.size ?? null,
+                        colorName: selectedVariant?.color_name ?? null,
+                        maxStock: selectedVariant?.stock_qty ?? 50,
+                        bundleWith: product.bundle_with,
+                        bundleDiscountPercent: product.bundle_discount_percent,
+                      },
+                      quantity,
+                    );
+
+                    addToCart({
+                      productId: partner.id,
+                      variantId: pVariant?.id ?? null,
+                      slug: partner.slug,
+                      nameEn: partner.name_en,
+                      nameAr: partner.name_ar,
+                      unitPriceKwd: pPrice,
+                      imageUrl: pPlaceholder ? "" : resolveImageUrl(partner.images.main),
+                      size: pVariant?.size ?? null,
+                      colorName: pVariant?.color_name ?? null,
+                      maxStock: pVariant?.stock_qty ?? 50,
+                      bundleWith: partner.bundle_with,
+                      bundleDiscountPercent: partner.bundle_discount_percent,
+                    });
+
+                    toast(t("addedBothToast"));
+                  };
 
                   return (
                     <div
                       key={partner.id}
-                      className="flex items-center justify-between gap-3 rounded-[18px] bg-white p-3 shadow-xs"
+                      className="space-y-3 rounded-[18px] bg-white p-3.5 shadow-xs"
                     >
-                      <Link
-                        href={`/product/${partner.slug}`}
-                        className="flex items-center gap-3 min-w-0"
-                      >
-                        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px] bg-peach">
-                          {pPlaceholder ? (
-                            <ProductPlaceholder category={partner.category} compact />
-                          ) : (
-                            <CroppedImage entry={partner.images.main} alt={pName} />
-                          )}
-                        </div>
-                        <div className="min-w-0 text-start">
-                          <p className="truncate font-display text-sm font-bold text-chocolate">
-                            {pName}
-                          </p>
-                          <Price priceKwd={pPrice} locale={locale} size="sm" />
-                        </div>
-                      </Link>
+                      <div className="flex items-center justify-between gap-3">
+                        <Link
+                          href={`/product/${partner.slug}`}
+                          className="flex items-center gap-3 min-w-0"
+                        >
+                          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px] bg-peach">
+                            {pPlaceholder ? (
+                              <ProductPlaceholder category={partner.category} compact />
+                            ) : (
+                              <CroppedImage entry={partner.images.main} alt={pName} sizes="56px" />
+                            )}
+                          </div>
+                          <div className="min-w-0 text-start">
+                            <p className="truncate font-display text-sm font-bold text-chocolate">
+                              {pName}
+                            </p>
+                            <Price priceKwd={pPrice} locale={locale} size="sm" />
+                          </div>
+                        </Link>
+                      </div>
 
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          addToCart({
-                            productId: partner.id,
-                            variantId: pVariant?.id ?? null,
-                            slug: partner.slug,
-                            nameEn: partner.name_en,
-                            nameAr: partner.name_ar,
-                            unitPriceKwd: pPrice,
-                            imageUrl: pPlaceholder ? "" : resolveImageUrl(partner.images.main),
-                            size: pVariant?.size ?? null,
-                            colorName: pVariant?.color_name ?? null,
-                            maxStock: pVariant?.stock_qty ?? 50,
-                            bundleWith: partner.bundle_with,
-                            bundleDiscountPercent: partner.bundle_discount_percent,
-                          });
-                          toast(tProduct("addedToCart", { name: pName }));
-                        }}
-                      >
-                        {tProduct("quickAdd")}
-                      </Button>
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-chocolate/8 pt-2.5">
+                        <div className="text-start">
+                          <p className="text-[11px] font-semibold text-chocolate-soft">
+                            {t("bundleCombinedLabel")}
+                          </p>
+                          <Price
+                            priceKwd={combinedOriginal}
+                            salePriceKwd={combinedBundlePrice}
+                            locale={locale}
+                            size="md"
+                          />
+                        </div>
+
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={isOutOfStock}
+                          onClick={handleAddBoth}
+                        >
+                          <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t("addBothCta")}</span>
+                        </Button>
+                      </div>
                     </div>
                   );
                 })}
@@ -648,6 +780,59 @@ export function ProductDetailClient({
             onSelectSize={handleSelectRecommendedSize}
           />
         </Drawer>
+      )}
+
+      {/* Mobile Sticky Bottom Add-to-Cart Bar (visible after main button scrolls out) */}
+      {stickyBarActive && (
+        <div
+          data-testid="pdp-sticky-bar"
+          style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)" }}
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2.5 border-t border-chocolate/12 bg-white/95 px-3 pt-2.5 shadow-paw-elevated backdrop-blur-md lg:hidden"
+        >
+          <div className="flex min-w-0 shrink-0 flex-col text-start">
+            <Price
+              priceKwd={product.price_kwd}
+              salePriceKwd={product.sale_price_kwd}
+              locale={locale}
+              size="sm"
+            />
+            <span className="truncate text-[11px] font-bold text-chocolate-soft">
+              {selectedVariant?.size ?? t("chooseSizeHint")}
+            </span>
+          </div>
+
+          <Button
+            variant="primary"
+            size="md"
+            disabled={isOutOfStock}
+            aria-disabled={isOutOfStock || needsSizeSelection}
+            onClick={handleAddToCart}
+            className={cn(
+              "min-w-0 flex-1",
+              needsSizeSelection && !isOutOfStock && "opacity-70 hover:bg-chocolate active:scale-100",
+            )}
+          >
+            <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {isOutOfStock
+                ? tProduct("outOfStock")
+                : needsSizeSelection
+                  ? tProduct("selectSizeCta")
+                  : tProduct("addToCart")}
+            </span>
+          </Button>
+
+          <a
+            href={whatsappOrderUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t("orderWhatsApp")}
+            data-testid="pdp-sticky-whatsapp"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-[#0F2A1A] shadow-paw-soft transition-transform hover:scale-105"
+          >
+            <MessageCircle className="h-5 w-5" aria-hidden="true" />
+          </a>
+        </div>
       )}
     </main>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { SlidersHorizontal, Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -81,6 +81,7 @@ export function CatalogClient({
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [isFilterPending, startTransition] = useTransition();
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -104,7 +105,9 @@ export function CatalogClient({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedQ(searchInput.trim());
+      startTransition(() => {
+        setDebouncedQ(searchInput.trim());
+      });
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -212,16 +215,18 @@ export function CatalogClient({
   };
 
   const handleClearFilters = () => {
-    if (!lockedCategory) setCategory(undefined);
-    if (!lockedPet) setPet(undefined);
-    setSize(undefined);
-    setColor(undefined);
-    setMaxPrice(15);
-    setOnlyNew(false);
-    setOnlyBestSeller(false);
-    setOnlySale(false);
     setSearchInput("");
-    setSort("featured");
+    startTransition(() => {
+      if (!lockedCategory) setCategory(undefined);
+      if (!lockedPet) setPet(undefined);
+      setSize(undefined);
+      setColor(undefined);
+      setMaxPrice(15);
+      setOnlyNew(false);
+      setOnlyBestSeller(false);
+      setOnlySale(false);
+      setSort("featured");
+    });
   };
 
   const activeFilterCount =
@@ -245,9 +250,11 @@ export function CatalogClient({
               (!activePet.recommendedSize || size === activePet.recommendedSize)
             }
             onClick={() => {
-              if (!lockedPet) setPet(activePet.species);
-              if (activePet.recommendedSize) setSize(activePet.recommendedSize);
-              if (!lockedCategory) setCategory("clothing");
+              startTransition(() => {
+                if (!lockedPet) setPet(activePet.species);
+                if (activePet.recommendedSize) setSize(activePet.recommendedSize);
+                if (!lockedCategory) setCategory("clothing");
+              });
             }}
           >
             {t("shopForPet", { name: activePet.name })}
@@ -266,7 +273,9 @@ export function CatalogClient({
               <Chip
                 key={key}
                 selected={pet === key}
-                onClick={() => setPet((prev) => (prev === key ? undefined : key))}
+                onClick={() =>
+                  startTransition(() => setPet((prev) => (prev === key ? undefined : key)))
+                }
               >
                 {tNav(`pets.${key}`)}
               </Chip>
@@ -286,7 +295,9 @@ export function CatalogClient({
               <Chip
                 key={key}
                 selected={category === key}
-                onClick={() => setCategory((prev) => (prev === key ? undefined : key))}
+                onClick={() =>
+                  startTransition(() => setCategory((prev) => (prev === key ? undefined : key)))
+                }
               >
                 {tNav(`categories.${key}`)}
               </Chip>
@@ -305,7 +316,7 @@ export function CatalogClient({
             <Chip
               key={s}
               selected={size === s}
-              onClick={() => setSize((prev) => (prev === s ? undefined : s))}
+              onClick={() => startTransition(() => setSize((prev) => (prev === s ? undefined : s)))}
             >
               {s}
             </Chip>
@@ -323,7 +334,10 @@ export function CatalogClient({
           max={15}
           step={0.5}
           value={maxPrice}
-          onChange={(e) => setMaxPrice(Number(e.target.value))}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            startTransition(() => setMaxPrice(val));
+          }}
         />
       </div>
 
@@ -340,7 +354,9 @@ export function CatalogClient({
                 colorHex={c.hex}
                 label={c.name}
                 selected={color === c.hex}
-                onClick={() => setColor((prev) => (prev === c.hex ? undefined : c.hex))}
+                onClick={() =>
+                  startTransition(() => setColor((prev) => (prev === c.hex ? undefined : c.hex)))
+                }
               />
             ))}
           </div>
@@ -353,13 +369,16 @@ export function CatalogClient({
           {t("filterHighlights")}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Chip selected={onlyNew} onClick={() => setOnlyNew((v) => !v)}>
+          <Chip selected={onlyNew} onClick={() => startTransition(() => setOnlyNew((v) => !v))}>
             {t("filterNew")}
           </Chip>
-          <Chip selected={onlyBestSeller} onClick={() => setOnlyBestSeller((v) => !v)}>
+          <Chip
+            selected={onlyBestSeller}
+            onClick={() => startTransition(() => setOnlyBestSeller((v) => !v))}
+          >
             {t("filterBestSellers")}
           </Chip>
-          <Chip selected={onlySale} onClick={() => setOnlySale((v) => !v)}>
+          <Chip selected={onlySale} onClick={() => startTransition(() => setOnlySale((v) => !v))}>
             {t("filterSale")}
           </Chip>
         </div>
@@ -417,7 +436,10 @@ export function CatalogClient({
               <span>{t("sortLabel")}</span>
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value as CatalogSort)}
+                onChange={(e) => {
+                  const nextSort = e.target.value as CatalogSort;
+                  startTransition(() => setSort(nextSort));
+                }}
                 className="rounded-full border border-chocolate/15 bg-cream px-4 py-2 text-sm font-semibold text-chocolate focus:border-blush-deep focus:outline-none"
               >
                 <option value="featured">{t("sortFeatured")}</option>
@@ -468,7 +490,7 @@ export function CatalogClient({
             </div>
           )}
 
-          {loading ? (
+          {loading || isFilterPending ? (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={i} className="h-[370px]" />
@@ -487,8 +509,13 @@ export function CatalogClient({
           ) : (
             <>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {products.map((product) => (
-                  <ProductCard key={product.id} product={product} locale={locale} />
+                {products.map((product, idx) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    locale={locale}
+                    priority={idx < 2}
+                  />
                 ))}
               </div>
 

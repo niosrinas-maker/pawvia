@@ -71,7 +71,8 @@
     "staticTag": "Cozy Boutique Picks",
     "orbitCard1": "Nordic Knit",
     "orbitCard2": "Blush Bow",
-    "orbitCard3": "Paw Charm"
+    "orbitCard3": "Paw Charm",
+    "featuredChip": "Nordic Knit · from {price}"
   },
   "trustBar": {
     "knet": "KNET & Apple Pay Ready",
@@ -237,7 +238,12 @@
     "relatedTitle": "You May Also Like",
     "sizeAppliedToast": "Selected size {size} for you!",
     "beFirstReview": "Be the first to review",
-    "chooseSizeHint": "Select a size"
+    "chooseSizeHint": "Select a size",
+    "returnPolicyLine": "Easy 7-day size exchanges on unused items",
+    "bundleCombinedLabel": "Combined combo price:",
+    "addBothCta": "Add both",
+    "addedBothToast": "Added both combo items to your bag!",
+    "selectSizeForBundle": "Please select a size first to add the combo."
   },
   "footer": {
     "about": "Pawvia brings warm, boutique-quality pet apparel and accessories to pet families across Kuwait.",

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { ImageCrop, ImageEntry } from "@/types/db";
 
 export function resolveImageUrl(entry: ImageEntry | undefined | null): string {
-  if (!entry) return "/demo/nordic-black-cat.jpg";
+  if (!entry) return "/demo/crops/hero-cat.webp";
   if (typeof entry === "string") return entry;
   return entry.url;
 }

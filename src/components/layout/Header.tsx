@@ -8,6 +8,7 @@ import {
   Search,
   ShoppingBag,
   User,
+  X,
   Dog,
   Cat,
   Bird,
@@ -60,6 +61,7 @@ export function Header({
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [desktopMenu, setDesktopMenu] = useState<"pet" | "category" | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const hydrated = useIsHydrated();
@@ -76,6 +78,7 @@ export function Header({
     const trimmed = searchQuery.trim();
     router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
     setMobileOpen(false);
+    setMobileSearchOpen(false);
   };
 
   const cartCount = useShopStore((s) => s.cart.reduce((sum, item) => sum + item.quantity, 0));
@@ -84,21 +87,24 @@ export function Header({
   const isRtl = locale === "ar";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-chocolate/10 bg-cream/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6 lg:px-8">
+    <header
+      data-testid="store-header"
+      className="sticky top-0 z-40 border-b border-chocolate/10 bg-cream/95 backdrop-blur-md"
+    >
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-3 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8">
         {/* Start: Mobile menu + Wordmark */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label={tNav("openMenuAria")}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-peach text-chocolate hover:bg-blush/50 lg:hidden cursor-pointer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-peach text-chocolate hover:bg-blush/50 lg:hidden cursor-pointer"
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <Link href="/" className="inline-flex items-center focus-visible:rounded-xl">
-            <PawviaWordmark />
+          <Link href="/" className="inline-flex shrink-0 items-center focus-visible:rounded-xl">
+            <PawviaWordmark className="[&>svg]:h-7 sm:[&>svg]:h-9" />
           </Link>
         </div>
 
@@ -228,8 +234,19 @@ export function Header({
           </div>
         </form>
 
-        {/* End: Language + Wishlist + Cart + Account */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* End: Mobile Search Toggle + Language + Wishlist + Cart + Account */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen((prev) => !prev)}
+            aria-expanded={mobileSearchOpen}
+            aria-label={tNav("searchAria")}
+            data-testid="mobile-search-toggle"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-chocolate shadow-paw-soft transition-colors hover:bg-peach md:hidden cursor-pointer"
+          >
+            <Search className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+
           <div className="hidden sm:block">
             <LanguageSwitcher />
           </div>
@@ -271,23 +288,40 @@ export function Header({
         </div>
       </div>
 
-      {/* Mobile Search Bar */}
-      <form onSubmit={handleSearchSubmit} className="border-t border-chocolate/6 px-4 pb-3 pt-2 md:hidden">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label={tNav("searchAria")}
-            placeholder={tCommon("searchPlaceholder")}
-            className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-blush-deep focus:outline-none text-start"
-          />
-        </div>
-      </form>
+      {/* Expandable Mobile Search Bar */}
+      {mobileSearchOpen && (
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex items-center gap-2 border-t border-chocolate/8 px-3 py-2 md:hidden"
+        >
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setMobileSearchOpen(false);
+              }}
+              aria-label={tNav("searchAria")}
+              placeholder={tCommon("searchPlaceholder")}
+              className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-blush-deep focus:outline-none text-start"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(false)}
+            aria-label={tCommon("close")}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-peach text-chocolate hover:bg-blush/50 cursor-pointer"
+          >
+            <X className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+        </form>
+      )}
 
       {/* Mobile Navigation Drawer */}
       <Drawer

@@ -5,15 +5,21 @@ import { useTranslations } from "next-intl";
 import { usePathname } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { useShopStore } from "@/store/shop";
 
 export function WhatsAppFloat({ locale }: { locale: AppLocale | string }) {
   const t = useTranslations("whatsapp");
   const pathname = usePathname();
+  const pdpStickyBarVisible = useShopStore((s) => s.pdpStickyBarVisible);
   const url = buildWhatsAppUrl(locale);
 
-  // Checkout has a dedicated "Order via WhatsApp" option and a sticky summary card,
-  // so hiding the floating launcher avoids obscuring totals or submit actions.
-  if (pathname?.startsWith("/checkout")) {
+  // Hide on cart/checkout flows and on PDP whenever the mobile sticky Add-to-Cart bar
+  // (which embeds its own WhatsApp icon action) is visible so CTAs are never covered.
+  if (
+    pathname?.startsWith("/checkout") ||
+    pathname?.startsWith("/cart") ||
+    (pathname?.startsWith("/product") && pdpStickyBarVisible)
+  ) {
     return null;
   }
 
@@ -24,7 +30,8 @@ export function WhatsAppFloat({ locale }: { locale: AppLocale | string }) {
       rel="noopener noreferrer"
       aria-label={t("ariaLabel")}
       data-testid="whatsapp-float"
-      className="fixed bottom-5 end-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-bold text-[#0F2A1A] shadow-paw-elevated transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-chocolate sm:bottom-6 sm:end-6"
+      style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
+      className="fixed end-4 z-40 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-bold text-[#0F2A1A] shadow-paw-elevated transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-chocolate sm:end-6"
     >
       <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline">{t("label")}</span>

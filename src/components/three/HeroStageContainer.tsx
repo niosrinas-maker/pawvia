@@ -12,10 +12,13 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { Smartphone } from "lucide-react";
+import { ArrowRight, Smartphone } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
+import { formatKWD } from "@/lib/format/currency";
 import { getRenderTier, type RenderTier } from "@/lib/three/render-tier";
 import { HeroStageStatic } from "@/components/three/HeroStageStatic";
+import { PawGlyph } from "@/components/ui/PawviaWordmark";
 
 const LazyHeroStageCanvas = dynamic(() => import("@/components/three/HeroStageCanvas"), {
   ssr: false,
@@ -67,15 +70,26 @@ function useNeedsMotionPermission(): boolean {
       const doe = window.DeviceOrientationEvent as unknown as
         | DeviceOrientationWithPermission
         | undefined;
-      return Boolean(doe && typeof doe.requestPermission === "function");
+      const hasRequestPermission = Boolean(doe && typeof doe.requestPermission === "function");
+      const isIos =
+        /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      return hasRequestPermission && isIos;
     },
     () => false,
   );
 }
 
-export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
+export function HeroStageContainer({
+  isRtl,
+  locale = "en",
+}: {
+  isRtl: boolean;
+  locale?: string;
+}) {
   const t = useTranslations("hero");
   const containerRef = useRef<HTMLDivElement>(null);
+  const nordicPriceLabel = formatKWD(3.9, locale);
 
   const tier = useClientRenderTier();
   const needsMotionPermission = useNeedsMotionPermission();
@@ -236,8 +250,19 @@ export function HeroStageContainer({ isRtl }: { isRtl: boolean }) {
       onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
       data-render-tier={effectiveTier}
-      className="relative h-[340px] w-full rounded-[28px] bg-[radial-gradient(circle_at_center,rgba(253,232,228,0.85)_0%,rgba(255,249,243,0)_74%)] focus-visible:outline-2 focus-visible:outline-blush-deep sm:h-[420px] lg:h-[480px]"
+      className="relative h-[264px] w-full rounded-[28px] bg-[radial-gradient(circle_at_center,rgba(253,232,228,0.85)_0%,rgba(255,249,243,0)_74%)] focus-visible:outline-2 focus-visible:outline-blush-deep sm:h-[400px] lg:h-[480px]"
     >
+      {/* Interactive Real Product Chip linking to PDP across all render tiers */}
+      <Link
+        href="/product/nordic-fair-isle-knit-sweater"
+        data-testid="hero-product-chip"
+        className="absolute top-1.5 start-2 z-20 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-chocolate/12 bg-white/95 px-3 py-1 text-xs font-bold text-chocolate shadow-paw-card backdrop-blur-xs transition-colors hover:bg-peach sm:top-3 sm:start-3 sm:min-h-10 sm:px-3.5 sm:py-1.5"
+      >
+        <PawGlyph className="h-3.5 w-3.5 shrink-0 text-blush-deep" />
+        <span>{t("featuredChip", { price: nordicPriceLabel })}</span>
+        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-blush-deep rtl:rotate-180" aria-hidden="true" />
+      </Link>
+
       {/* Static poster always renders immediately for instant LCP and zero CLS */}
       <div
         className={`absolute inset-0 transition-opacity duration-500 ${

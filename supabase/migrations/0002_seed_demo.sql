@@ -39,13 +39,13 @@ VALUES
     3.900,
     'PWV-NORDIC-001',
     '{
-      "main": "/demo/nordic-black-2angles.jpg",
-      "front": { "url": "/demo/nordic-black-3angles.jpg", "crop": { "x": 0.01, "y": 0.02, "w": 0.36, "h": 0.96 } },
-      "side": { "url": "/demo/nordic-black-3angles.jpg", "crop": { "x": 0.39, "y": 0.02, "w": 0.27, "h": 0.96 } },
-      "back": { "url": "/demo/nordic-black-3angles.jpg", "crop": { "x": 0.675, "y": 0.02, "w": 0.315, "h": 0.96 } },
+      "main": "/demo/crops/nordic-front.webp",
+      "front": "/demo/crops/nordic-front.webp",
+      "side": "/demo/crops/nordic-side.webp",
+      "back": "/demo/crops/nordic-back.webp",
       "lifestyle": [
-        "/demo/nordic-black-cat.jpg",
-        { "url": "/demo/nordic-black-cat.jpg", "crop": { "x": 0.658, "y": 0.052, "w": 0.318, "h": 0.676 } }
+        "/demo/crops/hero-cat.webp",
+        "/demo/crops/nordic-cat-closeup.webp"
       ]
     }'::jsonb,
     NULL,
@@ -71,11 +71,11 @@ VALUES
     4.500,
     'PWV-PINKBOW-002',
     '{
-      "main": "/demo/pink-bow-main.jpg",
-      "front": { "url": "/demo/pink-bow-collage.jpg", "crop": { "x": 0.602, "y": 0.0, "w": 0.398, "h": 0.552 } },
-      "back": { "url": "/demo/pink-bow-collage.jpg", "crop": { "x": 0.602, "y": 0.566, "w": 0.398, "h": 0.434 } },
+      "main": "/demo/crops/pink-bow-main.webp",
+      "front": "/demo/crops/pink-bow-front.webp",
+      "back": "/demo/crops/pink-bow-back.webp",
       "lifestyle": [
-        { "url": "/demo/pink-bow-collage.jpg", "crop": { "x": 0.0, "y": 0.0, "w": 0.588, "h": 1.0 } }
+        "/demo/crops/pink-bow-lifestyle.webp"
       ]
     }'::jsonb,
     NULL,
@@ -101,14 +101,14 @@ VALUES
     6.500,
     'PWV-TEDDY-003',
     '{
-      "main": { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.0, "y": 0.0, "w": 0.662, "h": 1.0 } },
-      "front": { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.676, "y": 0.0, "w": 0.324, "h": 0.494 } },
-      "side": { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.0, "y": 0.0, "w": 0.662, "h": 1.0 } },
-      "back": { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.676, "y": 0.51, "w": 0.324, "h": 0.49 } },
+      "main": "/demo/crops/plush-hood-main.webp",
+      "front": "/demo/crops/plush-hood-front.webp",
+      "side": "/demo/crops/plush-hood-main.webp",
+      "back": "/demo/crops/plush-hood-back.webp",
       "lifestyle": [
-        { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.0, "y": 0.0, "w": 0.662, "h": 1.0 } },
-        { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.676, "y": 0.0, "w": 0.324, "h": 0.494 } },
-        { "url": "/demo/plush-hood-collage.jpg", "crop": { "x": 0.676, "y": 0.51, "w": 0.324, "h": 0.49 } }
+        "/demo/crops/plush-hood-main.webp",
+        "/demo/crops/plush-hood-front.webp",
+        "/demo/crops/plush-hood-back.webp"
       ]
     }'::jsonb,
     NULL,

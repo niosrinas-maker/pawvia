@@ -61,7 +61,7 @@ export function CampaignBanner({
               <>
                 <div className="relative aspect-[4/4.5] overflow-hidden rounded-[20px] border-2 border-white/20">
                   <Image
-                    src="/demo/plush-hood-collage.jpg"
+                    src="/demo/crops/plush-hood-main.webp"
                     alt={title}
                     fill
                     sizes="(max-width: 1024px) 42vw, 20vw"
@@ -70,7 +70,7 @@ export function CampaignBanner({
                 </div>
                 <div className="relative mt-4 aspect-[4/4.5] overflow-hidden rounded-[20px] border-2 border-white/20">
                   <Image
-                    src="/demo/nordic-black-3angles.jpg"
+                    src="/demo/crops/nordic-front.webp"
                     alt={t("campaignBadge")}
                     fill
                     sizes="(max-width: 1024px) 42vw, 20vw"

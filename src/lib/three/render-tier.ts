@@ -28,9 +28,10 @@ export function detectWebGLSupport(): boolean {
 
 /**
  * Determines the 3D render tier per section 9 of PAWVIA_MASTER_SPEC.md:
- * - "static": no WebGL, prefers-reduced-motion, Save-Data, or severely constrained device
- * - "medium": mobile viewport or moderate hardware
- * - "high": desktop/capable GPU with WebGL2/WebGL
+ * - "static": no WebGL, prefers-reduced-motion, Save-Data, constrained hardware,
+ *   or mobile viewports unless hardware qualifies as high-tier with Save-Data off
+ * - "medium": moderate desktop/tablet hardware
+ * - "high": desktop/capable GPU with WebGL2/WebGL (or flagship mobile with Save-Data off)
  */
 export function getRenderTier(): RenderTier {
   if (typeof window === "undefined") {
@@ -64,7 +65,14 @@ export function getRenderTier(): RenderTier {
     return "static";
   }
 
-  if (width < 768 || cores <= 4 || memory <= 4) {
+  if (width < 768) {
+    if (cores >= 8 && memory >= 6) {
+      return "high";
+    }
+    return "static";
+  }
+
+  if (cores <= 4 || memory <= 4) {
     return "medium";
   }
 

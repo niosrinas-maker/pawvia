@@ -1,5 +1,7 @@
+import { unstable_cache } from "next/cache";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
+import { shouldShowDemoContent } from "@/lib/env";
 import { attachRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { PetType, ProductCategory, ProductSize, ProductWithVariants } from "@/types/db";
@@ -154,7 +156,7 @@ export function applyCatalogFiltersInMemory(
   };
 }
 
-export async function queryCatalogProducts(
+async function fetchCatalogProductsUncached(
   filters: CatalogFilters,
 ): Promise<CatalogQueryResult> {
   const supabase = createPublicServerClient();
@@ -205,8 +207,28 @@ export async function queryCatalogProducts(
   }
 }
 
-export async function getProductBySlug(
+const getCachedCatalogQuery = unstable_cache(
+  async (serializedFilters: string) => {
+    const parsed = JSON.parse(serializedFilters) as CatalogFilters;
+    return fetchCatalogProductsUncached(parsed);
+  },
+  ["catalog-products-query"],
+  { revalidate: 60, tags: ["catalog-counts"] },
+);
+
+export async function queryCatalogProducts(
+  filters: CatalogFilters,
+): Promise<CatalogQueryResult> {
+  const resolved: CatalogFilters = {
+    ...filters,
+    showDemo: filters.showDemo ?? shouldShowDemoContent(),
+  };
+  return getCachedCatalogQuery(JSON.stringify(resolved));
+}
+
+async function fetchProductBySlugUncached(
   slug: string,
+  showDemo: boolean,
 ): Promise<{
   product: ProductWithVariants | null;
   bundlePartners: ProductWithVariants[];
@@ -225,7 +247,10 @@ export async function getProductBySlug(
         .maybeSingle();
 
       if (!error && data) {
-        const visibleProducts = filterLaunchProducts([data as unknown as ProductWithVariants]);
+        const visibleProducts = filterLaunchProducts(
+          [data as unknown as ProductWithVariants],
+          showDemo,
+        );
         const rawProduct = visibleProducts[0] ?? null;
         if (!rawProduct) {
           return { product: null, bundlePartners: [], relatedProducts: [], source: "supabase" };
@@ -251,9 +276,11 @@ export async function getProductBySlug(
 
         const bundlePartners = filterLaunchProducts(
           (bundleRes.data ?? []) as unknown as ProductWithVariants[],
+          showDemo,
         );
         const relatedProducts = filterLaunchProducts(
           (relatedRes.data ?? []) as unknown as ProductWithVariants[],
+          showDemo,
         );
         const enriched = await attachRatingSummaries([
           rawProduct,
@@ -273,7 +300,7 @@ export async function getProductBySlug(
     }
   }
 
-  const visibleDemo = filterLaunchProducts(DEMO_PRODUCTS);
+  const visibleDemo = filterLaunchProducts(DEMO_PRODUCTS, showDemo);
   const product = visibleDemo.find((p) => p.slug === slug) ?? null;
   if (!product) {
     return { product: null, bundlePartners: [], relatedProducts: [], source: "demo" };
@@ -290,4 +317,21 @@ export async function getProductBySlug(
     relatedProducts,
     source: "demo",
   };
+}
+
+const getCachedProductBySlug = unstable_cache(
+  async (slug: string, showDemo: boolean) => fetchProductBySlugUncached(slug, showDemo),
+  ["product-by-slug"],
+  { revalidate: 60, tags: ["catalog-counts"] },
+);
+
+export async function getProductBySlug(
+  slug: string,
+): Promise<{
+  product: ProductWithVariants | null;
+  bundlePartners: ProductWithVariants[];
+  relatedProducts: ProductWithVariants[];
+  source: "supabase" | "demo";
+}> {
+  return getCachedProductBySlug(slug, shouldShowDemoContent());
 }

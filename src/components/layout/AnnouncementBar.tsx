@@ -1,6 +1,10 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/cn";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import type { BannerRow } from "@/types/db";
@@ -13,6 +17,17 @@ export function AnnouncementBar({
   banner?: BannerRow | null;
 }) {
   const t = useTranslations("common");
+  const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setHiddenOnScroll(window.scrollY > 24);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const formattedThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
   const customText = banner
     ? locale === "ar"
@@ -21,19 +36,25 @@ export function AnnouncementBar({
     : null;
 
   return (
-    <div className="bg-chocolate px-4 py-2 text-center text-xs font-semibold text-cream sm:text-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-center gap-2">
-        <Sparkles className="h-3.5 w-3.5 shrink-0 text-blush" aria-hidden="true" />
+    <div
+      data-testid="announcement-bar"
+      className={cn(
+        "overflow-hidden bg-chocolate px-3 text-center text-[11px] font-semibold leading-tight text-cream transition-all duration-200 sm:px-4 sm:text-xs",
+        hiddenOnScroll ? "max-h-0 py-0 opacity-0" : "max-h-9 py-1 sm:py-1.5 opacity-100",
+      )}
+    >
+      <div className="mx-auto flex max-w-7xl items-center justify-center gap-1.5">
+        <Sparkles className="h-3 w-3 shrink-0 text-blush sm:h-3.5 sm:w-3.5" aria-hidden="true" />
         {customText ? (
           banner?.cta_href ? (
-            <Link href={banner.cta_href} className="hover:underline">
+            <Link href={banner.cta_href} className="truncate hover:underline">
               {customText}
             </Link>
           ) : (
-            <span>{customText}</span>
+            <span className="truncate">{customText}</span>
           )
         ) : (
-          <span>{t("announcement", { amount: formattedThreshold })}</span>
+          <span className="truncate">{t("announcement", { amount: formattedThreshold })}</span>
         )}
       </div>
     </div>

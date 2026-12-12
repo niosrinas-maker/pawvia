@@ -16,6 +16,7 @@ interface CroppedImageProps {
   className?: string;
   imgClassName?: string;
   priority?: boolean;
+  fetchPriority?: "high" | "low" | "auto";
   sizes?: string;
 }
 
@@ -30,7 +31,8 @@ export function CroppedImage({
   className,
   imgClassName,
   priority = false,
-  sizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw",
+  fetchPriority,
+  sizes = "(max-width: 640px) 92vw, (max-width: 1024px) 48vw, 33vw",
 }: CroppedImageProps) {
   const url = resolveImageUrl(entry);
   const crop = resolveImageCrop(entry);
@@ -44,6 +46,7 @@ export function CroppedImage({
           fill
           sizes={sizes}
           priority={priority}
+          fetchPriority={fetchPriority}
           className={cn("object-cover", imgClassName)}
         />
       </div>
@@ -71,6 +74,7 @@ export function CroppedImage({
         height={900}
         sizes={sizes}
         priority={priority}
+        fetchPriority={fetchPriority}
         style={style}
         className={imgClassName}
       />

@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts, stripDemoPrefix } from "@/lib/demo-filter";
+import { roundKwd } from "@/lib/pricing";
 import { recommendPetSize, resolveEffectiveSizeChart } from "@/lib/size-guide";
 import { computeCountsFromProducts } from "@/lib/supabase/counts";
 import { getCategoryVariantSchema } from "@/lib/variants";
@@ -82,5 +83,28 @@ describe("Launch-Readiness: Rating View, Size Charts, Variants & Demo Filtering"
     const toys = getCategoryVariantSchema("toys");
     expect(toys.presetOptions).toContain("One Size");
     expect(toys.presetOptions).not.toContain("XS");
+  });
+
+  it("backfills hero demo products to direct pre-cropped WebP derivatives without 2-up collages", () => {
+    const heroDemo = filterLaunchProducts(DEMO_PRODUCTS, false);
+    for (const p of heroDemo) {
+      expect(typeof p.images.main).toBe("string");
+      const mainUrl = String(p.images.main);
+      expect(mainUrl).toContain("/demo/crops/");
+      expect(mainUrl).not.toContain("2angles");
+      expect(mainUrl).not.toContain("collage");
+      expect(existsSync(path.join(process.cwd(), "public", mainUrl.replace(/^\//, "")))).toBe(true);
+    }
+
+    const sql8 = readFileSync(
+      path.join(process.cwd(), "supabase", "migrations", "0008_mobile_lcp_and_crops.sql"),
+      "utf8",
+    );
+    expect(sql8).toContain("/demo/crops/nordic-front.webp");
+
+    // Combined Complete the Look bundle price math (Nordic 3.900 + Collar 2.750 with 15% off)
+    const combinedOriginal = roundKwd(3.9 + 2.75);
+    const combinedSavings = roundKwd((combinedOriginal * 15) / 100);
+    expect(roundKwd(combinedOriginal - combinedSavings)).toBe(5.652);
   });
 });

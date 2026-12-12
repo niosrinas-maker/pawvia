@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState, type DragEvent } from "react";
 import imageCompression from "browser-image-compression";
 import { ArrowLeft, ArrowRight, Crop, ImagePlus, Trash2, Upload } from "lucide-react";
+import { generateCroppedWebpFile } from "@/lib/admin/crop-webp";
 import { validateImageUpload } from "@/lib/admin/upload-validation";
 import { resolveImageCrop, resolveImageUrl } from "@/lib/images";
 import type { ImageCrop, ImageEntry, ProductCategory, ProductImages } from "@/types/db";
@@ -46,6 +47,29 @@ export function MultiAngleUploader({
     crop: ImageCrop;
   } | null>(null);
 
+  const [savingCrop, setSavingCrop] = useState(false);
+
+  const uploadCompressedWebpFile = async (webpFile: File, slotName: string): Promise<string | null> => {
+    const fd = new FormData();
+    fd.append("file", webpFile);
+    fd.append("kind", "product-image");
+    fd.append("productId", productId);
+    fd.append("slot", slotName);
+
+    setUploadProgress(85);
+    const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+    const data = (await res.json()) as { url?: string; error?: string };
+
+    if (!res.ok || !data.url) {
+      toast(data.error ?? "Upload failed.", "error");
+      return null;
+    }
+
+    setUploadProgress(100);
+    toast(`Uploaded ${slotName} photo`);
+    return data.url;
+  };
+
   const compressAndUpload = async (file: File, slotName: string): Promise<string | null> => {
     const rawCheck = validateImageUpload({ name: file.name, type: file.type, size: file.size }, "raw");
     if (!rawCheck.ok) {
@@ -67,24 +91,7 @@ export function MultiAngleUploader({
       });
 
       const webpFile = new File([compressed], `${slotName}.webp`, { type: "image/webp" });
-      const fd = new FormData();
-      fd.append("file", webpFile);
-      fd.append("kind", "product-image");
-      fd.append("productId", productId);
-      fd.append("slot", slotName);
-
-      setUploadProgress(85);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const data = (await res.json()) as { url?: string; error?: string };
-
-      if (!res.ok || !data.url) {
-        toast(data.error ?? "Upload failed.", "error");
-        return null;
-      }
-
-      setUploadProgress(100);
-      toast(`Uploaded ${slotName} photo`);
-      return data.url;
+      return await uploadCompressedWebpFile(webpFile, slotName);
     } catch {
       toast("Failed to compress or upload image.", "error");
       return null;
@@ -134,15 +141,38 @@ export function MultiAngleUploader({
     setCropTarget({ slot, index, url, crop: existingCrop });
   };
 
-  const saveCrop = () => {
-    if (!cropTarget) return;
+  const saveCrop = async () => {
+    if (!cropTarget || savingCrop) return;
     const clampedCrop: ImageCrop = {
       x: Number(Math.max(0, Math.min(0.95, cropTarget.crop.x)).toFixed(3)),
       y: Number(Math.max(0, Math.min(0.95, cropTarget.crop.y)).toFixed(3)),
       w: Number(Math.max(0.05, Math.min(1 - cropTarget.crop.x, cropTarget.crop.w)).toFixed(3)),
       h: Number(Math.max(0.05, Math.min(1 - cropTarget.crop.y, cropTarget.crop.h)).toFixed(3)),
     };
-    const nextEntry: ImageEntry = { url: cropTarget.url, crop: clampedCrop };
+
+    const slotSlug =
+      cropTarget.slot === "lifestyle" && typeof cropTarget.index === "number"
+        ? `lifestyle-${cropTarget.index + 1}-crop`
+        : `${cropTarget.slot}-crop`;
+
+    setSavingCrop(true);
+    setUploadingSlot(slotSlug);
+    setUploadProgress(35);
+
+    let nextEntry: ImageEntry = { url: cropTarget.url, crop: clampedCrop };
+    try {
+      const croppedFile = await generateCroppedWebpFile(cropTarget.url, clampedCrop, slotSlug);
+      const uploadedUrl = await uploadCompressedWebpFile(croppedFile, slotSlug);
+      if (uploadedUrl) {
+        nextEntry = uploadedUrl;
+      }
+    } catch {
+      // Fallback to normalized crop metadata only if client canvas extraction fails (e.g. external CORS)
+    } finally {
+      setUploadingSlot(null);
+      setUploadProgress(0);
+      setSavingCrop(false);
+    }
 
     if (cropTarget.slot === "lifestyle" && typeof cropTarget.index === "number") {
       const list = [...(images.lifestyle ?? [])];
@@ -152,7 +182,11 @@ export function MultiAngleUploader({
       onChange({ ...images, [cropTarget.slot]: nextEntry });
     }
     setCropTarget(null);
-    toast("Saved angle crop region");
+    if (typeof nextEntry === "string") {
+      toast("Generated and uploaded cropped WebP angle");
+    } else {
+      toast("Saved angle crop region");
+    }
   };
 
   const moveLifestyle = (index: number, delta: -1 | 1) => {
@@ -466,11 +500,11 @@ export function MultiAngleUploader({
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setCropTarget(null)}>
+              <Button variant="ghost" size="sm" onClick={() => setCropTarget(null)} disabled={savingCrop}>
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" onClick={saveCrop}>
-                Apply Crop
+              <Button variant="primary" size="sm" onClick={() => void saveCrop()} loading={savingCrop}>
+                Apply &amp; Generate WebP
               </Button>
             </div>
           </div>

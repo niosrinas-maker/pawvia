@@ -1,7 +1,8 @@
+import { unstable_cache } from "next/cache";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { BannerPlacement, BannerRow } from "@/types/db";
 
-export async function getActiveBanner(placement: BannerPlacement): Promise<BannerRow | null> {
+async function fetchActiveBannerUncached(placement: BannerPlacement): Promise<BannerRow | null> {
   const supabase = createPublicServerClient();
   if (!supabase) return null;
 
@@ -27,4 +28,14 @@ export async function getActiveBanner(placement: BannerPlacement): Promise<Banne
   } catch {
     return null;
   }
+}
+
+const getCachedBanner = unstable_cache(
+  async (placement: BannerPlacement) => fetchActiveBannerUncached(placement),
+  ["active-banner-by-placement"],
+  { revalidate: 60, tags: ["catalog-counts"] },
+);
+
+export async function getActiveBanner(placement: BannerPlacement): Promise<BannerRow | null> {
+  return getCachedBanner(placement);
 }

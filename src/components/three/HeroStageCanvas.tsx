@@ -206,8 +206,8 @@ function TexturedSweaterShowcase({
   castShadow: boolean;
 }) {
   const [nordicTex, blushTex] = useTexture([
-    "/demo/nordic-black-cat.jpg",
-    "/demo/pink-bow-main.jpg",
+    "/demo/crops/hero-cat.webp",
+    "/demo/crops/pink-bow-main.webp",
   ]);
 
   return (

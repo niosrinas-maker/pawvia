@@ -25,6 +25,7 @@ export interface ProductCardProps {
   locale: AppLocale | string;
   rating?: number;
   reviewCount?: number;
+  priority?: boolean;
   className?: string;
 }
 
@@ -33,6 +34,7 @@ export function ProductCard({
   locale,
   rating,
   reviewCount,
+  priority = false,
   className,
 }: ProductCardProps) {
   const t = useTranslations("product");
@@ -53,9 +55,26 @@ export function ProductCard({
   const isWishlisted = wishlistIds.includes(product.id);
   const variants = product.product_variants ?? [];
   const defaultVariant = variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
+  const optionSchema = getCategoryVariantSchema(product.category);
+  const isClothing = product.category === "clothing";
 
   const [selectedColor, setSelectedColor] = useState<string>(defaultVariant?.color_hex ?? "");
-  const [selectedSize, setSelectedSize] = useState<string>(defaultVariant?.size ?? "");
+  const availableSizesForColor = variants.filter((v) =>
+    selectedColor ? v.color_hex === selectedColor : true,
+  );
+  const singleOptionOnly =
+    variants.length <= 1 ||
+    (availableSizesForColor.length === 1 &&
+      (availableSizesForColor[0]?.size === "One Size" ||
+        availableSizesForColor[0]?.size === "Adjustable (One Size)"));
+  const requiresExplicitSize =
+    (isClothing || optionSchema.requiresExplicitSelection) &&
+    !singleOptionOnly &&
+    availableSizesForColor.length > 1;
+
+  const [selectedSize, setSelectedSize] = useState<string>(() =>
+    requiresExplicitSize ? "" : (defaultVariant?.size ?? ""),
+  );
 
   const totalStock = variants.reduce((sum, v) => sum + v.stock_qty, 0);
   const hasLowStock =
@@ -76,7 +95,11 @@ export function ProductCard({
       : 0;
 
   const hasPlaceholder = isPlaceholderImageEntry(product.images.main);
-  const mainUrl = hasPlaceholder ? "" : resolveImageUrl(product.images.main);
+  const primaryCardImage =
+    !hasPlaceholder && product.images.front && !isPlaceholderImageEntry(product.images.front)
+      ? product.images.front
+      : product.images.main;
+  const mainUrl = hasPlaceholder ? "" : resolveImageUrl(primaryCardImage);
   const lifestyleHover =
     !hasPlaceholder && product.images.lifestyle && product.images.lifestyle.length > 0
       ? product.images.lifestyle[0]
@@ -86,13 +109,12 @@ export function ProductCard({
     new Map(variants.map((v) => [v.color_hex, v])).values(),
   ).slice(0, 5);
 
-  const availableSizesForColor = variants.filter((v) =>
-    selectedColor ? v.color_hex === selectedColor : true,
-  );
   const chosenVariant: ProductVariantRow | null =
     availableSizesForColor.find((v) => v.size === selectedSize) ??
-    availableSizesForColor.find((v) => v.stock_qty > 0) ??
-    defaultVariant;
+    (requiresExplicitSize
+      ? null
+      : (availableSizesForColor.find((v) => v.stock_qty > 0) ?? defaultVariant));
+  const needsQuickAddSize = requiresExplicitSize && !chosenVariant;
 
   const handleConfirmQuickAdd = () => {
     const unitPrice =
@@ -140,13 +162,26 @@ export function ProductCard({
             ) : (
               <>
                 <CroppedImage
-                  entry={product.images.main}
+                  entry={primaryCardImage}
                   alt={name}
+                  priority={priority}
+                  fetchPriority={priority ? "high" : undefined}
+                  sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 280px"
                   imgClassName="transition-transform duration-500 group-hover:scale-105"
                 />
                 {lifestyleHover && !isPlaceholderImageEntry(lifestyleHover) && (
-                  <div className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                    <CroppedImage entry={lifestyleHover} alt={name} />
+                  <div
+                    className={cn(
+                      "pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100",
+                      isClothing &&
+                        "[@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100",
+                    )}
+                  >
+                    <CroppedImage
+                      entry={lifestyleHover}
+                      alt={name}
+                      sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 280px"
+                    />
                   </div>
                 )}
               </>
@@ -170,18 +205,19 @@ export function ProductCard({
             {hasLowStock && <Badge variant="low_stock">{t("lowStock")}</Badge>}
           </div>
 
-          {/* Wishlist toggle */}
+          {/* Wishlist toggle: 44px touch target, solid white background, >= 4.5:1 contrast icon */}
           <button
             type="button"
             onClick={handleWishlist}
             aria-label={t("wishlistButtonAria", { name })}
             aria-pressed={isWishlisted}
-            className="absolute top-3 end-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-chocolate shadow-paw-soft backdrop-blur-xs transition-colors hover:bg-peach cursor-pointer"
+            className="absolute top-3 end-3 flex h-11 w-11 items-center justify-center rounded-full border border-chocolate/15 bg-white text-chocolate shadow-paw-card transition-colors hover:bg-peach cursor-pointer"
           >
             <Heart
+              strokeWidth={2.2}
               className={cn(
-                "h-4 w-4",
-                isWishlisted ? "fill-blush-deep text-blush-deep" : "text-chocolate",
+                "h-4.5 w-4.5",
+                isWishlisted ? "fill-[#B52F4B] text-[#B52F4B]" : "text-chocolate",
               )}
               aria-hidden="true"
             />
@@ -237,19 +273,24 @@ export function ProductCard({
             </p>
           )}
 
-          <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+          <div className="mt-auto flex flex-col gap-2.5 pt-2">
             <Price
               priceKwd={product.price_kwd}
               salePriceKwd={product.sale_price_kwd}
               locale={locale}
+              className="w-full"
             />
             <Button
               variant="secondary"
               size="sm"
+              className="w-full"
               onClick={() => {
                 if (variants.length <= 1) {
                   handleConfirmQuickAdd();
                 } else {
+                  if (requiresExplicitSize) {
+                    setSelectedSize("");
+                  }
                   setQuickAddOpen(true);
                 }
               }}
@@ -356,11 +397,11 @@ export function ProductCard({
             variant="primary"
             size="lg"
             className="w-full"
-            disabled={!chosenVariant || chosenVariant.stock_qty <= 0}
+            disabled={needsQuickAddSize || !chosenVariant || chosenVariant.stock_qty <= 0}
             onClick={handleConfirmQuickAdd}
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            <span>{t("addToCart")}</span>
+            <span>{needsQuickAddSize ? t("selectSizeCta") : t("addToCart")}</span>
           </Button>
         </div>
       </BottomSheet>
