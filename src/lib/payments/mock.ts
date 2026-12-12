@@ -7,6 +7,17 @@ import type {
   VerifiedWebhookEvent,
 } from "@/lib/payments/types";
 
+function parseJsonSafe(rawBody: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(rawBody) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export class MockPaymentProvider implements PaymentProvider {
   readonly name = "mock" as const;
 
@@ -14,7 +25,7 @@ export class MockPaymentProvider implements PaymentProvider {
     const gatewayRef = `MOCK-${input.orderNumber}-${Date.now().toString().slice(-6)}`;
     const params = new URLSearchParams({
       order: input.orderNumber,
-      phone: input.customerPhone,
+      ...(input.publicToken ? { token: input.publicToken } : {}),
       amount: input.amountKwd.toFixed(3),
       method: input.paymentMethod,
       ref: gatewayRef,
@@ -27,35 +38,79 @@ export class MockPaymentProvider implements PaymentProvider {
   }
 
   async verifyWebhook(request: NextRequest, rawBody: string): Promise<VerifiedWebhookEvent> {
+    // Always fail closed when PAYMENT_WEBHOOK_SECRET is missing.
     const secret = process.env.PAYMENT_WEBHOOK_SECRET;
-    if (secret) {
-      const sig = request.headers.get("x-pawvia-signature") ?? "";
-      const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
-      const validSig =
-        sig.length === expected.length &&
-        crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
-      if (!validSig) {
-        return {
-          verified: false,
-          orderNumber: "",
-          gatewayRef: "",
-          status: "failed",
-          reason: "Invalid webhook signature",
-        };
-      }
+    if (!secret) {
+      return {
+        verified: false,
+        orderNumber: "",
+        gatewayOrderId: "",
+        gatewayRef: "",
+        amountKwd: null,
+        currency: null,
+        status: "failed",
+        reason: "PAYMENT_WEBHOOK_SECRET not configured",
+      };
     }
 
-    const body = JSON.parse(rawBody) as {
+    const rawParsed = parseJsonSafe(rawBody);
+    if (!rawParsed) {
+      return {
+        verified: false,
+        orderNumber: "",
+        gatewayOrderId: "",
+        gatewayRef: "",
+        amountKwd: null,
+        currency: null,
+        status: "failed",
+        reason: "Invalid JSON webhook payload",
+      };
+    }
+
+    const sig = (request.headers.get("x-pawvia-signature") ?? "").trim();
+    const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expected);
+    const validSig =
+      sigBuf.length === expBuf.length &&
+      sigBuf.length > 0 &&
+      crypto.timingSafeEqual(sigBuf, expBuf);
+
+    if (!validSig) {
+      return {
+        verified: false,
+        orderNumber: "",
+        gatewayOrderId: "",
+        gatewayRef: "",
+        amountKwd: null,
+        currency: null,
+        status: "failed",
+        reason: "Invalid webhook signature",
+        rawEvent: rawParsed,
+      };
+    }
+
+    const body = rawParsed as {
       orderNumber?: string;
+      gatewayOrderId?: string;
       gatewayRef?: string;
+      amountKwd?: number | string;
+      currency?: string;
       outcome?: "paid" | "failed";
     };
+
+    const parsedAmount =
+      body.amountKwd !== undefined ? Number(body.amountKwd) : Number.NaN;
 
     return {
       verified: true,
       orderNumber: body.orderNumber ?? "",
-      gatewayRef: body.gatewayRef ?? `MOCK-${Date.now()}`,
+      gatewayOrderId: body.gatewayOrderId ?? body.orderNumber ?? "",
+      gatewayRef: body.gatewayRef ?? "",
+      amountKwd: Number.isFinite(parsedAmount) ? parsedAmount : null,
+      currency: body.currency ? String(body.currency).toUpperCase() : null,
       status: body.outcome === "paid" ? "paid" : "failed",
+      rawEvent: rawParsed,
     };
   }
 }

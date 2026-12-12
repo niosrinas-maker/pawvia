@@ -112,7 +112,13 @@ export type ProductWithVariants = ProductRow & {
 
 export type PaymentMethod = "knet" | "apple_pay" | "card" | "cod" | "whatsapp";
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
-export type OrderStatus = "pending" | "packed" | "out_for_delivery" | "delivered" | "cancelled";
+export type OrderStatus =
+  | "awaiting_payment"
+  | "pending"
+  | "packed"
+  | "out_for_delivery"
+  | "delivered"
+  | "cancelled";
 
 export type OrderLineSnapshot = {
   product_id: string;
@@ -159,6 +165,22 @@ export type OrderRow = {
   coupon_code: string | null;
   notes: string | null;
   gateway_ref: string | null;
+  public_token?: string;
+  expires_at?: string | null;
+  created_at: string;
+};
+
+export type PaymentEventRow = {
+  id: string;
+  provider: string;
+  event_type: string;
+  order_number: string | null;
+  gateway_ref: string | null;
+  status: "accepted" | "rejected" | "duplicate" | "error";
+  reason: string | null;
+  amount_kwd: number | null;
+  currency: string | null;
+  raw_payload: Record<string, unknown>;
   created_at: string;
 };
 
@@ -190,6 +212,8 @@ export type CouponRow = {
   starts_at: string | null;
   expires_at: string | null;
   is_active: boolean;
+  stackable?: boolean;
+  max_discount_kwd?: number | null;
 };
 
 export type ReviewStatus = "pending" | "approved" | "rejected";
@@ -391,6 +415,15 @@ export type Database = {
         Update: Partial<Omit<CareArticleRow, "id">>;
         Relationships: [];
       };
+      payment_events: {
+        Row: PaymentEventRow;
+        Insert: Omit<PaymentEventRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<PaymentEventRow, "id">>;
+        Relationships: [];
+      };
     };
     Views: {
       product_rating_summary: {
@@ -412,7 +445,14 @@ export type Database = {
         Returns: { count: number; codes: string[] };
       };
       validate_coupon: {
-        Args: { p_code: string; p_subtotal: number; p_phone?: string | null };
+        Args: {
+          p_code: string;
+          p_subtotal: number;
+          p_phone?: string | null;
+          p_has_bundle?: boolean;
+          p_bundle_discount?: number;
+          p_client_ip?: string | null;
+        };
         Returns: Record<string, unknown>;
       };
       create_order: {
@@ -424,8 +464,24 @@ export type Database = {
         Returns: OrderRow[];
       };
       get_order_public: {
-        Args: { p_order_number: string; p_phone: string };
+        Args: {
+          p_order_number: string;
+          p_token?: string | null;
+          p_client_ip?: string | null;
+        };
         Returns: OrderRow | null;
+      };
+      is_first_time_cod: {
+        Args: { p_phone: string };
+        Returns: boolean;
+      };
+      release_expired_order_holds: {
+        Args: Record<string, never>;
+        Returns: { released_count: number; order_numbers: string[] };
+      };
+      admin_release_expired_order_holds: {
+        Args: Record<string, never>;
+        Returns: { released_count: number; order_numbers: string[] };
       };
       submit_review: {
         Args: { payload: Record<string, unknown> };

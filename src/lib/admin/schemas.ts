@@ -150,6 +150,8 @@ export const couponFormSchema = z.object({
   type: z.enum(["percent", "fixed"]),
   value: z.number().positive("Value must be greater than 0"),
   min_order_kwd: z.number().min(0).default(0),
+  max_discount_kwd: z.number().min(0).nullable().optional(),
+  stackable: z.boolean().default(false),
   max_uses: z.number().int().positive().nullable(),
   per_customer_limit: z.number().int().positive().nullable(),
   starts_at: z.string().nullable(),

@@ -18,6 +18,7 @@ const STATUS_PIPELINE: OrderStatus[] = [
 ];
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
+  awaiting_payment: "Awaiting Payment",
   pending: "Pending",
   packed: "Packed",
   out_for_delivery: "Out for Delivery",

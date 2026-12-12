@@ -32,22 +32,31 @@ export default async function OrderConfirmationPage({
   searchParams,
 }: {
   params: Promise<{ locale: string; orderNumber: string }>;
-  searchParams: Promise<{ phone?: string }>;
+  searchParams: Promise<{ phone?: string; token?: string }>;
 }) {
   const { locale, orderNumber } = await params;
-  const { phone = "" } = await searchParams;
+  const { phone = "", token = "" } = await searchParams;
   setRequestLocale(locale);
   const t = await getTranslations("checkout");
   const tCart = await getTranslations("cart");
 
   const supabase = await createSessionServerClient();
   let order: OrderRow | null = null;
+  const decodedOrder = decodeURIComponent(orderNumber);
 
   if (supabase) {
-    const { data } = await supabase.rpc("get_order_public", {
-      p_order_number: decodeURIComponent(orderNumber),
-      p_phone: phone,
+    const { data: initialData, error } = await supabase.rpc("get_order_public", {
+      p_order_number: decodedOrder,
+      p_token: token || phone || null,
     });
+    let data = initialData;
+    if (error?.code === "PGRST202") {
+      const legacy = await supabase.rpc("get_order_public", {
+        p_order_number: decodedOrder,
+        p_phone: phone,
+      });
+      data = legacy.data;
+    }
     if (data && (data as OrderRow).id) {
       order = data as OrderRow;
     }

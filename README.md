@@ -36,6 +36,7 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - [`supabase/migrations/0007_launch_readiness.sql`](./supabase/migrations/0007_launch_readiness.sql) — `product_rating_summary` SQL view over approved reviews, `products.size_chart` column, and category-flexible `product_variants.size` constraint.
    - [`supabase/migrations/0008_mobile_lcp_and_crops.sql`](./supabase/migrations/0008_mobile_lcp_and_crops.sql) — updates seeded hero demo products to single-angle pre-cropped WebP derivatives under `public/demo/crops/`.
    - [`supabase/migrations/0009_arabic_copy_fixes.sql`](./supabase/migrations/0009_arabic_copy_fixes.sql) — updates seeded Arabic product names/descriptions per [`docs/AR_GLOSSARY.md`](./docs/AR_GLOSSARY.md).
+   - [`supabase/migrations/0010_payments_and_order_hardening.sql`](./supabase/migrations/0010_payments_and_order_hardening.sql) — 15-minute `awaiting_payment` stock holds (`expires_at`, `release_expired_order_holds()`), random `public_token` order lookup + IP/phone rate limiting, `payment_events` raw webhook audit log, non-stackable & capped coupons + 35% global margin cap, COD 0.005 KWD rounding, and first-time COD helper.
 3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
    ```sql
    UPDATE auth.users
@@ -55,16 +56,19 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
 The payment layer (`src/lib/payments/`) defaults to `PAYMENT_PROVIDER=mock` so checkout, success, and failure recovery can be tested safely before obtaining live merchant credentials.
 
 To go live with **Tap Payments** or **MyFatoorah**:
-1. Obtain merchant API credentials and configure the following server-only environment variables (never prefix with `NEXT_PUBLIC_`):
+1. Note that in `NODE_ENV=production`, if `PAYMENT_PROVIDER=mock` or gateway keys are missing, Pawvia automatically hides KNET/Apple Pay/Card options in checkout and returns `503` from `/api/payments/create` (Cash on Delivery and WhatsApp ordering remain available). Check `/admin` → **Payments & Go-Live Health** anytime.
+2. Obtain merchant API credentials and configure the following server-only environment variables (never prefix with `NEXT_PUBLIC_`):
    - `PAYMENT_PROVIDER=tap` (or `myfatoorah`)
    - `TAP_SECRET_KEY=...` (or `MYFATOORAH_API_KEY=...`)
-   - `PAYMENT_WEBHOOK_SECRET=...`
-   - `SUPABASE_SERVICE_ROLE_KEY=...` (used strictly inside `src/app/api/payments/webhook/route.ts` to update `orders.payment_status` idempotently)
-2. Register your webhook endpoint URL in your gateway dashboard:
+   - `PAYMENT_WEBHOOK_SECRET=...` (required — webhooks fail closed if missing)
+   - `SUPABASE_SERVICE_ROLE_KEY=...` (used inside `/api/payments/webhook` and `/api/cron/release-expired-holds`)
+   - `CRON_SECRET=...` (used by `vercel.json` cron every 5 minutes on `/api/cron/release-expired-holds` to cancel expired unpaid 15-minute stock holds)
+   - Optional telemetry & COD OTP: `SENTRY_DSN`, `NEXT_PUBLIC_COD_OTP_ENABLED=true`, `NEXT_PUBLIC_COD_OTP_THRESHOLD_KWD=20`, `COD_OTP_PROVIDER=whatsapp|mock`, `COD_OTP_SECRET`.
+3. Register your webhook endpoint URL in your gateway dashboard:
    - `https://<your-domain>/api/payments/webhook`
-3. **Apple Pay Domain Verification**:
+4. **Apple Pay Domain Verification**:
    - In Tap / MyFatoorah merchant settings, register your production domain and place the gateway's `apple-developer-merchantid-domain-association` verification file under `public/.well-known/`.
-4. **Transactional Email Service**:
+5. **Transactional Email Service**:
    - `src/lib/email/index.ts` defines `TransactionalEmailService` (`NoopTransactionalEmailService` placeholder). Wire Resend/Postmark/SES there when ready to send order confirmation emails.
 
 ## 5. Adding Products, 3D Presets & Replacing Demo Data

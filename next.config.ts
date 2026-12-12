@@ -14,15 +14,9 @@ const supabaseHostname = (() => {
   }
 })();
 
-const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
-  {
-    protocol: "https",
-    hostname: "*.supabase.co",
-    pathname: "/storage/v1/object/public/**",
-  },
-];
+const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [];
 
-if (supabaseHostname && !supabaseHostname.endsWith(".supabase.co")) {
+if (supabaseHostname) {
   remotePatterns.push({
     protocol: "https",
     hostname: supabaseHostname,
@@ -30,9 +24,93 @@ if (supabaseHostname && !supabaseHostname.endsWith(".supabase.co")) {
   });
 }
 
+function buildSecurityHeaders(hostname: string | null) {
+  const supabaseOrigin = hostname ? `https://${hostname}` : "";
+  const supabaseWs = hostname ? `wss://${hostname}` : "";
+  const connectSources = [
+    "'self'",
+    supabaseOrigin,
+    supabaseWs,
+    "https://api.tap.company",
+    "https://*.tap.company",
+    "https://api.myfatoorah.com",
+    "https://apitest.myfatoorah.com",
+    "https://*.myfatoorah.com",
+    "https://va.vercel-scripts.com",
+    "https://vitals.vercel-insights.com",
+    "https://*.ingest.sentry.io",
+    "https://*.ingest.us.sentry.io",
+    "https://*.ingest.de.sentry.io",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const imgSources = [
+    "'self'",
+    "data:",
+    "blob:",
+    supabaseOrigin,
+    "https://va.vercel-scripts.com",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const cspReportOnly = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://va.vercel-scripts.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    `img-src ${imgSources}`,
+    `connect-src ${connectSources}`,
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    `media-src 'self' blob: ${supabaseOrigin}`.trim(),
+    "frame-src 'self' https://*.tap.company https://*.myfatoorah.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https://*.tap.company https://*.myfatoorah.com",
+    "frame-ancestors 'self'",
+  ].join("; ");
+
+  return [
+    {
+      key: "Strict-Transport-Security",
+      value: "max-age=63072000; includeSubDomains; preload",
+    },
+    {
+      key: "X-Content-Type-Options",
+      value: "nosniff",
+    },
+    {
+      key: "Referrer-Policy",
+      value: "strict-origin-when-cross-origin",
+    },
+    {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(self), payment=(self)",
+    },
+    {
+      key: "X-Frame-Options",
+      value: "SAMEORIGIN",
+    },
+    {
+      key: "Content-Security-Policy-Report-Only",
+      value: cspReportOnly,
+    },
+  ];
+}
+
 const nextConfig: NextConfig = {
   images: {
     remotePatterns,
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: buildSecurityHeaders(supabaseHostname),
+      },
+    ];
   },
   async redirects() {
     return LEGACY_UNDERSCORE_CATEGORY_SLUGS.flatMap(({ legacy, slug }) => [

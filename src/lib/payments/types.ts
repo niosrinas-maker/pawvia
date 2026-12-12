@@ -4,6 +4,7 @@ import type { PaymentMethod } from "@/types/db";
 export interface CreateChargeInput {
   orderId: string;
   orderNumber: string;
+  publicToken?: string;
   amountKwd: number;
   customerName: string;
   customerPhone: string;
@@ -22,9 +23,13 @@ export interface CreateChargeResult {
 export interface VerifiedWebhookEvent {
   verified: boolean;
   orderNumber: string;
+  gatewayOrderId: string;
   gatewayRef: string;
+  amountKwd: number | null;
+  currency: string | null;
   status: "paid" | "failed" | "pending";
   reason?: string;
+  rawEvent?: Record<string, unknown>;
 }
 
 export interface PaymentProvider {

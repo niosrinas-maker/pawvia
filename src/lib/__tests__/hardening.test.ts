@@ -1,0 +1,355 @@
+// @vitest-environment node
+import crypto from "node:crypto";
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { classifyOrderFailureReason, logFailedCreateOrder } from "@/lib/monitoring";
+import {
+  createOtpChallengeToken,
+  generateSixDigitOtp,
+  verifyOtpChallengeToken,
+} from "@/lib/otp";
+import { areOnlinePaymentsAvailable, isProductionMockBlocked } from "@/lib/payments";
+import { MockPaymentProvider } from "@/lib/payments/mock";
+import { processWebhookEvent } from "@/lib/payments/webhook-handler";
+import {
+  calculateCouponDiscount,
+  calculateOrderTotals,
+  roundCodTotalKwd,
+} from "@/lib/pricing";
+import { checkMemoryRateLimit, clearMemoryRateLimits, normalizeKuwaitPhone } from "@/lib/rate-limit";
+
+const mockGetUser = vi.fn();
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: () => ({
+    auth: {
+      getUser: mockGetUser,
+    },
+  }),
+}));
+
+vi.mock("next-intl/middleware", () => ({
+  default: () => () => new Response("intl-ok", { status: 200 }),
+}));
+
+describe("Margin Matrix: sale + bundle + coupons + global cap + credit + COD rounding", () => {
+  const sweaterId = "11111111-1111-4111-8111-111111111101";
+  const collarId = "11111111-1111-4111-8111-111111111104";
+
+  it("blocks PAWVIAVIP (non-stackable) when a 15% bundle applies", () => {
+    const res = calculateOrderTotals({
+      lines: [
+        { productId: sweaterId, unitPriceKwd: 3.9, quantity: 1, bundleWith: [collarId] },
+        { productId: collarId, unitPriceKwd: 2.75, quantity: 1 },
+      ],
+      deliveryType: "standard",
+      paymentMethod: "knet",
+      coupon: { code: "PAWVIAVIP", type: "percent", value: 10, stackable: false },
+    });
+
+    expect(res.bundleDiscountKwd).toBe(0.998);
+    expect(res.couponDiscountKwd).toBe(0);
+    expect(res.couponRejectedReason).toBe("non_stackable_with_bundle");
+    // 6.650 - 0.998 = 5.652 + 1.500 = 7.152
+    expect(res.totalKwd).toBe(7.152);
+  });
+
+  it("enforces max_discount_kwd and global 35% margin cap across stackable bundle + coupon", () => {
+    const highCap = calculateOrderTotals({
+      lines: [
+        { productId: sweaterId, unitPriceKwd: 10.0, quantity: 1, bundleWith: [collarId] },
+        { productId: collarId, unitPriceKwd: 10.0, quantity: 1 },
+      ],
+      deliveryType: "standard",
+      paymentMethod: "card",
+      // Bundle 15% of 20 = 3.000 KWD (15%). Stackable 50% of remaining 17 = 8.500 KWD,
+      // capped by maxDiscountKwd = 6.000, AND further capped by global 35% of 20 (7.000 - 3.000 = 4.000)!
+      coupon: {
+        code: "STACK50",
+        type: "percent",
+        value: 50,
+        stackable: true,
+        maxDiscountKwd: 6.0,
+      },
+    });
+
+    expect(highCap.bundleDiscountKwd).toBe(3.0);
+    expect(highCap.couponDiscountKwd).toBe(4.0);
+    expect(highCap.totalDiscountKwd).toBe(7.0); // exactly 35% of 20.000
+    expect(highCap.netMerchandiseKwd).toBe(13.0);
+
+    const perCouponCap = calculateCouponDiscount(
+      { code: "FIXEDCAP", type: "percent", value: 25, stackable: true, maxDiscountKwd: 1.25 },
+      10,
+      { hasBundle: false, grossSubtotalKwd: 10, bundleDiscountKwd: 0 },
+    );
+    expect(perCouponCap.discountKwd).toBe(1.25);
+  });
+
+  it("rounds COD totals to nearest 0.005 KWD while preserving 0.001 KWD for online methods", () => {
+    expect(roundCodTotalKwd(6.587)).toBe(6.585);
+    expect(roundCodTotalKwd(6.588)).toBe(6.59);
+    expect(roundCodTotalKwd(10.002)).toBe(10);
+
+    const knetRes = calculateOrderTotals({
+      lines: [
+        { productId: sweaterId, unitPriceKwd: 3.9, quantity: 1, bundleWith: [collarId] },
+        { productId: collarId, unitPriceKwd: 2.75, quantity: 1 },
+      ],
+      deliveryType: "standard",
+      paymentMethod: "knet",
+    });
+    expect(knetRes.totalKwd).toBe(7.152);
+
+    const codRes = calculateOrderTotals({
+      lines: [
+        { productId: sweaterId, unitPriceKwd: 3.9, quantity: 1, bundleWith: [collarId] },
+        { productId: collarId, unitPriceKwd: 2.75, quantity: 1 },
+      ],
+      deliveryType: "standard",
+      paymentMethod: "cod",
+    });
+    expect(codRes.totalKwd).toBe(7.15);
+  });
+
+  it("combines bundle + stackable coupon + store credit + COD rounding cleanly", () => {
+    const res = calculateOrderTotals({
+      lines: [
+        { productId: sweaterId, unitPriceKwd: 10, quantity: 1, bundleWith: [collarId] },
+        { productId: collarId, unitPriceKwd: 10, quantity: 1 },
+      ],
+      deliveryType: "express",
+      paymentMethod: "cod",
+      coupon: { code: "VIP10", type: "percent", value: 10, stackable: true },
+      creditRequestedKwd: 2.333,
+      availableCreditKwd: 5.0,
+    });
+    // Subtotal 20.000, bundle 3.000 -> afterBundle 17.000
+    // Coupon 10% of 17 = 1.700 -> totalDiscount 4.700 (under 35% = 7.000)
+    // Net 15.300 + express 2.500 = 17.800 - 2.333 credit = 15.467 -> COD rounded = 15.465
+    expect(res.couponDiscountKwd).toBe(1.7);
+    expect(res.creditUsedKwd).toBe(2.333);
+    expect(res.totalKwd).toBe(15.465);
+  });
+});
+
+describe("Production mock guard & /api/payments/create", () => {
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const origNodeEnv = mutableEnv.NODE_ENV;
+  const origProvider = mutableEnv.PAYMENT_PROVIDER;
+  const origTapKey = mutableEnv.TAP_SECRET_KEY;
+
+  afterEach(() => {
+    mutableEnv.NODE_ENV = origNodeEnv;
+    mutableEnv.PAYMENT_PROVIDER = origProvider;
+    mutableEnv.TAP_SECRET_KEY = origTapKey;
+  });
+
+  it("blocks mock/unconfigured gateways in production and returns 503", async () => {
+    mutableEnv.NODE_ENV = "production";
+    mutableEnv.PAYMENT_PROVIDER = "mock";
+    mutableEnv.TAP_SECRET_KEY = "";
+
+    expect(isProductionMockBlocked()).toBe(true);
+    expect(areOnlinePaymentsAvailable()).toBe(false);
+
+    const { POST } = await import("@/app/api/payments/create/route");
+    const req = new NextRequest("http://localhost:3000/api/payments/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        orderNumber: "PV-20261212-0001",
+        token: "tok_test",
+        paymentMethod: "knet",
+        locale: "en",
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(503);
+    const json = (await res.json()) as { code?: string };
+    expect(json.code).toBe("mock_blocked_in_production");
+  });
+
+  it("allows live gateway in production when TAP_SECRET_KEY is configured", () => {
+    mutableEnv.NODE_ENV = "production";
+    mutableEnv.PAYMENT_PROVIDER = "tap";
+    mutableEnv.TAP_SECRET_KEY = "sk_live_example_key";
+
+    expect(isProductionMockBlocked()).toBe(false);
+    expect(areOnlinePaymentsAvailable()).toBe(true);
+  });
+});
+
+describe("Webhook verification fail-closed & mismatch checks", () => {
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const origWebhookSecret = mutableEnv.PAYMENT_WEBHOOK_SECRET;
+  const origServiceKey = mutableEnv.SUPABASE_SERVICE_ROLE_KEY;
+
+  afterEach(() => {
+    mutableEnv.PAYMENT_WEBHOOK_SECRET = origWebhookSecret;
+    mutableEnv.SUPABASE_SERVICE_ROLE_KEY = origServiceKey;
+  });
+
+  it("fails closed when PAYMENT_WEBHOOK_SECRET is missing", async () => {
+    delete mutableEnv.PAYMENT_WEBHOOK_SECRET;
+    const provider = new MockPaymentProvider();
+    const rawBody = JSON.stringify({
+      orderNumber: "PV-20261212-1001",
+      gatewayOrderId: "PV-20261212-1001",
+      gatewayRef: "MOCK-1",
+      amountKwd: 5.5,
+      currency: "KWD",
+      outcome: "paid",
+    });
+    const req = new NextRequest("http://localhost:3000/api/payments/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-pawvia-signature": "anything" },
+      body: rawBody,
+    });
+    const verified = await provider.verifyWebhook(req, rawBody);
+    expect(verified.verified).toBe(false);
+    expect(verified.reason).toContain("PAYMENT_WEBHOOK_SECRET");
+
+    const res = await processWebhookEvent(provider, verified);
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects tampered HMAC signatures with timingSafeEqual", async () => {
+    mutableEnv.PAYMENT_WEBHOOK_SECRET = "super-secret-hmac-key";
+    const provider = new MockPaymentProvider();
+    const rawBody = JSON.stringify({
+      orderNumber: "PV-20261212-1001",
+      gatewayOrderId: "PV-20261212-1001",
+      gatewayRef: "MOCK-1",
+      amountKwd: 5.5,
+      currency: "KWD",
+      outcome: "paid",
+    });
+    const req = new NextRequest("http://localhost:3000/api/payments/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-pawvia-signature": "deadbeef" },
+      body: rawBody,
+    });
+    const verified = await provider.verifyWebhook(req, rawBody);
+    expect(verified.verified).toBe(false);
+    expect(verified.reason).toBe("Invalid webhook signature");
+  });
+
+  it("accepts valid HMAC signature and extracts amount, currency & gatewayOrderId", async () => {
+    const secret = "super-secret-hmac-key";
+    mutableEnv.PAYMENT_WEBHOOK_SECRET = secret;
+    const provider = new MockPaymentProvider();
+    const rawBody = JSON.stringify({
+      orderNumber: "PV-20261212-1001",
+      gatewayOrderId: "PV-20261212-1001",
+      gatewayRef: "MOCK-VALID-1",
+      amountKwd: 6.587,
+      currency: "KWD",
+      outcome: "paid",
+    });
+    const sig = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+    const req = new NextRequest("http://localhost:3000/api/payments/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-pawvia-signature": sig },
+      body: rawBody,
+    });
+    const verified = await provider.verifyWebhook(req, rawBody);
+    expect(verified.verified).toBe(true);
+    expect(verified.orderNumber).toBe("PV-20261212-1001");
+    expect(verified.gatewayOrderId).toBe("PV-20261212-1001");
+    expect(verified.amountKwd).toBe(6.587);
+    expect(verified.currency).toBe("KWD");
+  });
+});
+
+describe("Next.js 16 proxy admin boundary", () => {
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const origUrl = mutableEnv.NEXT_PUBLIC_SUPABASE_URL;
+  const origKey = mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const origWa = mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER;
+
+  afterEach(() => {
+    mutableEnv.NEXT_PUBLIC_SUPABASE_URL = origUrl;
+    mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
+    mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER = origWa;
+    mockGetUser.mockReset();
+  });
+
+  it("redirects unauthenticated /admin/products -> /admin/login and non-admin -> /admin/access-denied", async () => {
+    mutableEnv.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key-minimum-twenty-chars-long";
+    mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER = "96555123456";
+
+    const { proxy } = await import("@/proxy");
+
+    // 1. Unauthenticated -> /admin/login?next=%2Fadmin%2Fproducts
+    mockGetUser.mockResolvedValueOnce({ data: { user: null } });
+    const unauthRes = await proxy(new NextRequest("http://localhost:3000/admin/products"));
+    expect(unauthRes.status).toBe(307);
+    expect(unauthRes.headers.get("location")).toContain("/admin/login?next=%2Fadmin%2Fproducts");
+
+    // 2. Non-admin customer -> /admin/access-denied
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: "user-1", app_metadata: { role: "customer" } } },
+    });
+    const nonAdminRes = await proxy(new NextRequest("http://localhost:3000/admin/orders"));
+    expect(nonAdminRes.status).toBe(307);
+    expect(nonAdminRes.headers.get("location")).toContain("/admin/access-denied");
+
+    // 3. Admin user -> allowed through
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: { id: "admin-1", app_metadata: { role: "admin" } } },
+    });
+    const adminRes = await proxy(new NextRequest("http://localhost:3000/admin/orders"));
+    expect(adminRes.status).toBe(200);
+  });
+});
+
+describe("COD OTP, Rate Limits & PII-free telemetry", () => {
+  afterEach(() => {
+    clearMemoryRateLimits();
+  });
+
+  it("generates and verifies 6-digit COD OTP bound to Kuwait phone", () => {
+    const code = generateSixDigitOtp();
+    expect(code).toMatch(/^\d{6}$/);
+
+    const challenge = createOtpChallengeToken("+965 55123456", code, 120);
+    const badCode = verifyOtpChallengeToken(challenge, "55123456", "000000");
+    expect(badCode.valid).toBe(false);
+
+    const wrongPhone = verifyOtpChallengeToken(challenge, "99112233", code);
+    expect(wrongPhone.valid).toBe(false);
+
+    const ok = verifyOtpChallengeToken(challenge, "55123456", code);
+    expect(ok.valid).toBe(true);
+    expect(ok.verifiedToken).toBeTruthy();
+  });
+
+  it("normalizes Kuwait phones and enforces rate limits", () => {
+    expect(normalizeKuwaitPhone("+965 5512-3456")).toBe("55123456");
+    expect(checkMemoryRateLimit("test:ip:1", 2, 10_000).allowed).toBe(true);
+    expect(checkMemoryRateLimit("test:ip:1", 2, 10_000).allowed).toBe(true);
+    const blocked = checkMemoryRateLimit("test:ip:1", 2, 10_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1);
+  });
+
+  it("logs failed create_order calls with reason codes and zero PII", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const reason = classifyOrderFailureReason("Insufficient stock for one or more selected items");
+    expect(reason).toBe("insufficient_stock");
+
+    await logFailedCreateOrder({
+      reasonCode: reason,
+      httpStatus: 400,
+      paymentMethod: "cod",
+    });
+
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    const serialized = (errSpy.mock.calls[0] ?? []).map(String).join(" ");
+    expect(serialized).toContain("insufficient_stock");
+    expect(serialized).not.toMatch(/55123456|sarah|@/);
+    errSpy.mockRestore();
+  });
+});

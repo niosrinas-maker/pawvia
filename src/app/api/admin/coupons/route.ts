@@ -41,6 +41,11 @@ export async function POST(request: NextRequest) {
       type: input.type,
       value: Number(input.value.toFixed(3)),
       min_order_kwd: Number(input.min_order_kwd.toFixed(3)),
+      max_discount_kwd:
+        typeof input.max_discount_kwd === "number"
+          ? Number(input.max_discount_kwd.toFixed(3))
+          : null,
+      stackable: Boolean(input.stackable),
       max_uses: input.max_uses,
       per_customer_limit: input.per_customer_limit,
       starts_at: input.starts_at || null,
@@ -62,15 +67,23 @@ export async function PATCH(request: NextRequest) {
   if (auth.errorResponse || !auth.supabase) return auth.errorResponse!;
 
   const body = await request.json().catch(() => null);
-  const schema = z.object({ id: z.string().uuid(), is_active: z.boolean() });
+  const schema = z.object({
+    id: z.string().uuid(),
+    is_active: z.boolean().optional(),
+    stackable: z.boolean().optional(),
+  });
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid coupon update." }, { status: 400 });
   }
 
+  const patchData: { is_active?: boolean; stackable?: boolean } = {};
+  if (typeof parsed.data.is_active === "boolean") patchData.is_active = parsed.data.is_active;
+  if (typeof parsed.data.stackable === "boolean") patchData.stackable = parsed.data.stackable;
+
   const { error } = await auth.supabase
     .from("coupons")
-    .update({ is_active: parsed.data.is_active })
+    .update(patchData)
     .eq("id", parsed.data.id);
 
   if (error) {

@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { Cairo, Fredoka, Nunito, Pacifico, Tajawal } from "next/font/google";
@@ -129,6 +131,8 @@ export default async function StoreLocaleLayout({
   const isArabic = locale === "ar";
   const envCheck = validatePublicEnv();
   const livePaymentsEnabled = isLivePaymentConfigured();
+  const enableVercelTelemetry =
+    process.env.VERCEL === "1" || process.env.NEXT_PUBLIC_ENABLE_VERCEL_INSIGHTS === "true";
 
   const fontClasses = isArabic
     ? `${cairo.variable} ${tajawal.variable} ${pacifico.variable}`
@@ -172,6 +176,12 @@ export default async function StoreLocaleLayout({
           <WhatsAppFloat locale={locale} />
           <ToastViewport />
           {process.env.NODE_ENV === "development" && <DevHealthBadge />}
+          {enableVercelTelemetry && (
+            <>
+              <Analytics />
+              <SpeedInsights />
+            </>
+          )}
         </NextIntlClientProvider>
       </body>
     </html>

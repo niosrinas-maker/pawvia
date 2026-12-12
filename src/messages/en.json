@@ -14,7 +14,10 @@
     "demoBadge": "Demo Catalog",
     "comingSoon": "Coming in next phase",
     "emptyTitle": "Nothing here yet",
-    "emptyBody": "Check back soon for fresh boutique arrivals for your furry companion."
+    "emptyBody": "Check back soon for fresh boutique arrivals for your furry companion.",
+    "errorTitle": "Something went wrong",
+    "errorBody": "Our team has been notified. Please try reloading this page.",
+    "retry": "Try again"
   },
   "setupError": {
     "title": "Storefront Setup Required",
@@ -330,6 +333,8 @@
     "applyCoupon": "Apply",
     "couponApplied": "Coupon {code} applied!",
     "couponInvalid": "Invalid or ineligible coupon code.",
+    "couponNonStackable": "This promo code cannot be combined with bundle discounts.",
+    "couponCapApplied": "Promo & bundle discounts are capped at {percent}% of subtotal.",
     "couponActive": "Coupon {code} active",
     "removeCoupon": "Remove",
     "subtotal": "Subtotal",
@@ -418,7 +423,22 @@
     "confirmEtaStandard": "Estimated delivery: Same-day or next-day across Kuwait",
     "discounts": "Discounts",
     "shareWhatsApp": "Share Order on WhatsApp",
-    "continueShopping": "Continue Shopping"
+    "continueShopping": "Continue Shopping",
+    "onlinePaymentsUnavailable": "Online KNET & card checkout is currently unavailable. Cash on Delivery and WhatsApp ordering remain available.",
+    "resultPendingTitle": "Confirming your payment...",
+    "resultPendingBody": "Checking live payment status for order {orderNumber}. This takes just a moment.",
+    "resultExpiredTitle": "Checkout hold expired",
+    "resultExpiredBody": "The 15-minute stock reservation for order {orderNumber} expired. Please start a fresh checkout.",
+    "codOtpTitle": "Mobile verification for Cash on Delivery",
+    "codOtpBody": "First-time Cash on Delivery orders above {threshold} require a quick 6-digit code sent to your mobile.",
+    "codOtpSend": "Send Verification Code",
+    "codOtpResend": "Resend Code",
+    "codOtpCodeLabel": "6-digit Verification Code",
+    "codOtpVerify": "Verify & Place Order",
+    "codOtpDevCode": "Sandbox OTP code: {code}",
+    "codOtpInvalid": "Invalid or expired verification code.",
+    "codRoundingAdjustment": "COD 0.005 KWD Rounding",
+    "orderHoldNote": "Stock is reserved for 15 minutes once you continue to online payment."
   },
   "account": {
     "signInTitle": "Sign In to Pawvia",

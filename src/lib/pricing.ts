@@ -1,4 +1,5 @@
 import { STORE_CONFIG, type DeliveryOptionType } from "@/lib/config";
+import type { PaymentMethod } from "@/types/db";
 
 export interface PricingLineItem {
   productId: string;
@@ -20,6 +21,8 @@ export interface CouponInput {
   type: "percent" | "fixed";
   value: number;
   minOrderKwd?: number;
+  stackable?: boolean;
+  maxDiscountKwd?: number | null;
 }
 
 export interface OrderPricingSummary {
@@ -27,6 +30,7 @@ export interface OrderPricingSummary {
   bundleDiscountKwd: number;
   appliedBundles: AppliedBundle[];
   couponDiscountKwd: number;
+  couponRejectedReason?: "non_stackable_with_bundle" | "min_order" | null;
   totalDiscountKwd: number;
   netMerchandiseKwd: number;
   deliveryFeeKwd: number;
@@ -40,6 +44,16 @@ export interface OrderPricingSummary {
 export function roundKwd(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round((value + Number.EPSILON) * 1000) / 1000;
+}
+
+export function roundCodTotalKwd(
+  value: number,
+  step = STORE_CONFIG.codRoundingStepKwd,
+): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (!step || step <= 0) return roundKwd(value);
+  const rounded = Math.round(value / step) * step;
+  return roundKwd(rounded);
 }
 
 /**
@@ -113,15 +127,46 @@ export function calculateBundleDiscount(lines: PricingLineItem[]): {
 export function calculateCouponDiscount(
   coupon: CouponInput | null | undefined,
   netAfterBundleKwd: number,
-): number {
-  if (!coupon || netAfterBundleKwd <= 0) return 0;
+  options?: {
+    hasBundle?: boolean;
+    grossSubtotalKwd?: number;
+    bundleDiscountKwd?: number;
+  },
+): { discountKwd: number; rejectedReason: "non_stackable_with_bundle" | "min_order" | null } {
+  if (!coupon || netAfterBundleKwd <= 0) {
+    return { discountKwd: 0, rejectedReason: null };
+  }
+
+  const hasBundle = Boolean(options?.hasBundle || (options?.bundleDiscountKwd ?? 0) > 0);
+  if (hasBundle && !coupon.stackable) {
+    return { discountKwd: 0, rejectedReason: "non_stackable_with_bundle" };
+  }
+
   if (typeof coupon.minOrderKwd === "number" && netAfterBundleKwd < coupon.minOrderKwd) {
-    return 0;
+    return { discountKwd: 0, rejectedReason: "min_order" };
   }
 
   const rawDiscount =
     coupon.type === "percent" ? (netAfterBundleKwd * coupon.value) / 100 : coupon.value;
-  return Math.min(netAfterBundleKwd, Math.max(0, roundKwd(rawDiscount)));
+  let capped = Math.min(netAfterBundleKwd, Math.max(0, roundKwd(rawDiscount)));
+
+  if (typeof coupon.maxDiscountKwd === "number" && coupon.maxDiscountKwd >= 0) {
+    capped = Math.min(capped, roundKwd(coupon.maxDiscountKwd));
+  }
+
+  const grossSubtotal = options?.grossSubtotalKwd ?? netAfterBundleKwd + (options?.bundleDiscountKwd ?? 0);
+  const maxGlobalDiscount = roundKwd(
+    (grossSubtotal * STORE_CONFIG.maxTotalDiscountPercentOfSubtotal) / 100,
+  );
+  const remainingGlobalCap = Math.max(
+    0,
+    roundKwd(maxGlobalDiscount - (options?.bundleDiscountKwd ?? 0)),
+  );
+
+  return {
+    discountKwd: Math.min(capped, remainingGlobalCap),
+    rejectedReason: null,
+  };
 }
 
 export function calculateDeliveryFee(
@@ -142,6 +187,7 @@ export function calculateDeliveryFee(
 export function calculateOrderTotals(params: {
   lines: PricingLineItem[];
   deliveryType?: DeliveryOptionType;
+  paymentMethod?: PaymentMethod;
   coupon?: CouponInput | null;
   creditRequestedKwd?: number;
   availableCreditKwd?: number;
@@ -154,10 +200,26 @@ export function calculateOrderTotals(params: {
     ),
   );
 
-  const { bundleDiscountKwd, appliedBundles } = calculateBundleDiscount(params.lines);
+  const maxGlobalDiscount = roundKwd(
+    (subtotalKwd * STORE_CONFIG.maxTotalDiscountPercentOfSubtotal) / 100,
+  );
+
+  const bundleResult = calculateBundleDiscount(params.lines);
+  const bundleDiscountKwd = Math.min(bundleResult.bundleDiscountKwd, maxGlobalDiscount);
   const afterBundle = Math.max(0, roundKwd(subtotalKwd - bundleDiscountKwd));
-  const couponDiscountKwd = calculateCouponDiscount(params.coupon, afterBundle);
-  const totalDiscountKwd = Math.min(subtotalKwd, roundKwd(bundleDiscountKwd + couponDiscountKwd));
+
+  const couponResult = calculateCouponDiscount(params.coupon, afterBundle, {
+    hasBundle: bundleDiscountKwd > 0,
+    grossSubtotalKwd: subtotalKwd,
+    bundleDiscountKwd,
+  });
+
+  const couponDiscountKwd = couponResult.discountKwd;
+  const totalDiscountKwd = Math.min(
+    subtotalKwd,
+    maxGlobalDiscount,
+    roundKwd(bundleDiscountKwd + couponDiscountKwd),
+  );
   const netMerchandiseKwd = Math.max(0, roundKwd(subtotalKwd - totalDiscountKwd));
   const deliveryFeeKwd = calculateDeliveryFee(deliveryType, netMerchandiseKwd);
 
@@ -166,10 +228,12 @@ export function calculateOrderTotals(params: {
   const availableCredit = Math.max(0, roundKwd(params.availableCreditKwd ?? 0));
   const creditUsedKwd = Math.min(requestedCredit, availableCredit, maxCreditAllowed);
 
-  const totalKwd = Math.max(
+  const rawTotal = Math.max(
     0,
     roundKwd(netMerchandiseKwd + deliveryFeeKwd - creditUsedKwd),
   );
+  const totalKwd =
+    params.paymentMethod === "cod" ? roundCodTotalKwd(rawTotal) : rawTotal;
 
   const threshold = STORE_CONFIG.freeDeliveryThresholdKwd;
   const amountForFreeDeliveryKwd = Math.max(0, roundKwd(threshold - netMerchandiseKwd));
@@ -181,8 +245,9 @@ export function calculateOrderTotals(params: {
   return {
     subtotalKwd,
     bundleDiscountKwd,
-    appliedBundles,
+    appliedBundles: bundleResult.appliedBundles,
     couponDiscountKwd,
+    couponRejectedReason: couponResult.rejectedReason,
     totalDiscountKwd,
     netMerchandiseKwd,
     deliveryFeeKwd,

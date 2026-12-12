@@ -31,6 +31,8 @@ export function CouponsClient({ initialCoupons }: { initialCoupons: CouponRow[] 
   const [perCustomerLimit, setPerCustomerLimit] = useState("1");
   const [startsAt, setStartsAt] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
+  const [maxDiscountKwd, setMaxDiscountKwd] = useState("");
+  const [stackable, setStackable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [generatingBirthdays, setGeneratingBirthdays] = useState(false);
 
@@ -69,6 +71,8 @@ export function CouponsClient({ initialCoupons }: { initialCoupons: CouponRow[] 
         : null,
       starts_at: startsAt ? new Date(startsAt).toISOString() : null,
       expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
+      max_discount_kwd: maxDiscountKwd.trim() ? Number.parseFloat(maxDiscountKwd) : null,
+      stackable,
       is_active: true,
     });
 
@@ -254,7 +258,27 @@ export function CouponsClient({ initialCoupons }: { initialCoupons: CouponRow[] 
             value={expiresAt}
             onChange={(e) => setExpiresAt(e.target.value)}
           />
+
+          <Input
+            id="cp-cap"
+            type="number"
+            step="0.001"
+            min="0"
+            label="Max Discount Cap (KWD, optional)"
+            value={maxDiscountKwd}
+            onChange={(e) => setMaxDiscountKwd(e.target.value)}
+          />
         </div>
+
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-chocolate">
+          <input
+            type="checkbox"
+            checked={stackable}
+            onChange={(e) => setStackable(e.target.checked)}
+            className="h-4 w-4 accent-chocolate"
+          />
+          <span>Allow stacking with 15% Bundle discounts (global 35% margin cap still applies)</span>
+        </label>
 
         <Button type="submit" variant="primary" loading={saving}>
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -285,6 +309,8 @@ export function CouponsClient({ initialCoupons }: { initialCoupons: CouponRow[] 
                 Uses: {c.uses_count}
                 {c.max_uses ? ` / ${c.max_uses}` : ""} · Min order:{" "}
                 {formatKWD(c.min_order_kwd, "en")}
+                {c.max_discount_kwd ? ` · Max cap: ${formatKWD(c.max_discount_kwd, "en")}` : ""} ·{" "}
+                {c.stackable ? "Stackable" : "Non-stackable with bundles"}
               </p>
             </div>
 

@@ -16,7 +16,7 @@ import { STORE_CONFIG, type AppLocale, type DeliveryOptionType } from "@/lib/con
 import { cn } from "@/lib/cn";
 import { formatKWD, normalizeKuwaitPhoneInput } from "@/lib/format/currency";
 import { isValidKuwaitPhone, isValidPaciNumber, KUWAIT_GOVERNORATES } from "@/lib/kuwait";
-import { calculateOrderTotals } from "@/lib/pricing";
+import { calculateOrderTotals, roundKwd } from "@/lib/pricing";
 import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
 import type { PaymentMethod } from "@/types/db";
@@ -48,9 +48,11 @@ function useCanMakeApplePay(): boolean {
 
 export function CheckoutClient({
   locale,
+  onlinePaymentsAvailable = true,
   prefill,
 }: {
   locale: AppLocale | string;
+  onlinePaymentsAvailable?: boolean;
   prefill?: CheckoutPrefill;
 }) {
   const t = useTranslations("checkout");
@@ -95,8 +97,18 @@ export function CheckoutClient({
   const [scheduledSlot, setScheduledSlot] = useState<string>(STORE_CONFIG.scheduledTimeSlots[0]);
 
   // Step 4: Payment & Credit
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("knet");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    onlinePaymentsAvailable ? "knet" : "cod",
+  );
   const [useStoreCredit, setUseStoreCredit] = useState(false);
+
+  // Optional first-time COD OTP state
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [otpChallengeToken, setOtpChallengeToken] = useState("");
+  const [otpVerifiedToken, setOtpVerifiedToken] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpDevHint, setOtpDevHint] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
 
   // Step 5: Review & Terms
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -114,11 +126,12 @@ export function CheckoutClient({
           bundleDiscountPercent: item.bundleDiscountPercent,
         })),
         deliveryType,
+        paymentMethod,
         coupon: appliedCoupon,
         creditRequestedKwd: useStoreCredit ? availableCredit : 0,
         availableCreditKwd: availableCredit,
       }),
-    [cart, deliveryType, appliedCoupon, useStoreCredit, availableCredit],
+    [cart, deliveryType, paymentMethod, appliedCoupon, useStoreCredit, availableCredit],
   );
 
   const selectedArea =
@@ -149,6 +162,198 @@ export function CheckoutClient({
     );
   };
 
+  const submitOrder = async (verifiedOtpToken?: string) => {
+    const lineItems = cart
+      .filter((i) => Boolean(i.variantId))
+      .map((i) => ({ variant_id: i.variantId!, qty: i.quantity }));
+
+    if (lineItems.length === 0) {
+      setErrorMsg(t("variantRequiredError"));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const govName = selectedGov.name_en;
+      const areaName = selectedArea.name_en;
+      const deliverySlotValue =
+        deliveryType === "scheduled" ? `${scheduledDate} ${scheduledSlot}` : null;
+      const cleanPhone = normalizeKuwaitPhoneInput(phone);
+
+      const orderRes = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: lineItems,
+          customer_name: customerName.trim(),
+          phone: cleanPhone,
+          email: email.trim(),
+          governorate: govName,
+          area: areaName,
+          block: block.trim(),
+          street: street.trim(),
+          avenue: avenue.trim(),
+          house_building: houseBuilding.trim(),
+          floor_flat: floorFlat.trim(),
+          paci_number: paciNumber.trim(),
+          map_lat: mapLat,
+          map_lng: mapLng,
+          delivery_type: deliveryType,
+          delivery_slot: deliverySlotValue ?? undefined,
+          payment_method: paymentMethod,
+          coupon_code: appliedCoupon?.code ?? null,
+          credit_used_kwd: pricing.creditUsedKwd,
+          cod_otp_token: verifiedOtpToken || otpVerifiedToken || undefined,
+          notes: mapLinkNote.trim() || undefined,
+          locale: isArabic ? "ar" : "en",
+        }),
+      });
+
+      const orderData = (await orderRes.json()) as {
+        order?: { order_number: string; total_kwd: number; public_token?: string | null };
+        error?: string;
+        code?: string;
+      };
+
+      if (!orderRes.ok || !orderData.order) {
+        if (orderData.code === "cod_otp_required") {
+          await requestCodOtp(cleanPhone);
+          return;
+        }
+        setErrorMsg(orderData.error ?? t("submitFailed"));
+        toast(orderData.error ?? t("submitFailed"), "error");
+        return;
+      }
+
+      const orderNumber = orderData.order.order_number;
+      const publicToken = orderData.order.public_token ?? cleanPhone;
+
+      if (paymentMethod === "cod") {
+        clearCart();
+        router.push(
+          `/orders/${encodeURIComponent(orderNumber)}?token=${encodeURIComponent(publicToken)}`,
+        );
+        return;
+      }
+
+      if (paymentMethod === "whatsapp") {
+        const waUrl = buildCartWhatsAppUrl(locale, {
+          items: cart.map((i) => ({
+            nameEn: i.nameEn,
+            nameAr: i.nameAr,
+            size: i.size,
+            colorName: i.colorName,
+            quantity: i.quantity,
+            unitPriceKwd: i.unitPriceKwd,
+          })),
+          pricing,
+          couponCode: appliedCoupon?.code ?? null,
+          orderNumber,
+          areaLabel: `${isArabic ? selectedGov.name_ar : selectedGov.name_en} - ${
+            isArabic ? selectedArea.name_ar : selectedArea.name_en
+          }`,
+        });
+        clearCart();
+        window.open(waUrl, "_blank", "noopener,noreferrer");
+        router.push(
+          `/orders/${encodeURIComponent(orderNumber)}?token=${encodeURIComponent(publicToken)}`,
+        );
+        return;
+      }
+
+      // Online Gateway (knet | apple_pay | card)
+      const chargeRes = await fetch("/api/payments/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber,
+          token: publicToken,
+          phone: cleanPhone,
+          paymentMethod,
+          locale: isArabic ? "ar" : "en",
+        }),
+      });
+
+      const chargeData = (await chargeRes.json()) as {
+        redirectUrl?: string;
+        error?: string;
+      };
+
+      if (!chargeRes.ok || !chargeData.redirectUrl) {
+        setErrorMsg(chargeData.error ?? t("gatewayFailed"));
+        return;
+      }
+
+      window.location.assign(chargeData.redirectUrl);
+    } catch {
+      setErrorMsg(t("submitFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const requestCodOtp = async (cleanPhone: string) => {
+    setOtpBusy(true);
+    try {
+      const sendRes = await fetch("/api/cod/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          phone: cleanPhone,
+          locale: isArabic ? "ar" : "en",
+        }),
+      });
+      const sendData = (await sendRes.json()) as {
+        sent?: boolean;
+        challengeToken?: string;
+        devHintCode?: string;
+        error?: string;
+      };
+      if (!sendRes.ok || !sendData.challengeToken) {
+        setErrorMsg(sendData.error ?? t("submitFailed"));
+        return;
+      }
+      setOtpChallengeToken(sendData.challengeToken);
+      setOtpDevHint(sendData.devHintCode ?? null);
+      setOtpModalOpen(true);
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyCodOtp = async () => {
+    const cleanPhone = normalizeKuwaitPhoneInput(phone);
+    setOtpBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/cod/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          phone: cleanPhone,
+          challengeToken: otpChallengeToken,
+          code: otpCode.trim(),
+        }),
+      });
+      const data = (await res.json()) as {
+        verified?: boolean;
+        verifiedToken?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.verified || !data.verifiedToken) {
+        setErrorMsg(data.error ?? t("codOtpInvalid"));
+        return;
+      }
+      setOtpVerifiedToken(data.verifiedToken);
+      setOtpModalOpen(false);
+      await submitOrder(data.verifiedToken);
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -174,125 +379,35 @@ export function CheckoutClient({
       return;
     }
 
-    const lineItems = cart
-      .filter((i) => Boolean(i.variantId))
-      .map((i) => ({ variant_id: i.variantId!, qty: i.quantity }));
-
-    if (lineItems.length === 0) {
-      setErrorMsg(t("variantRequiredError"));
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const govName = selectedGov.name_en;
-      const areaName = selectedArea.name_en;
-      const deliverySlotValue =
-        deliveryType === "scheduled" ? `${scheduledDate} ${scheduledSlot}` : null;
-
-      const orderRes = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: lineItems,
-          customer_name: customerName.trim(),
-          phone: normalizeKuwaitPhoneInput(phone),
-          email: email.trim(),
-          governorate: govName,
-          area: areaName,
-          block: block.trim(),
-          street: street.trim(),
-          avenue: avenue.trim(),
-          house_building: houseBuilding.trim(),
-          floor_flat: floorFlat.trim(),
-          paci_number: paciNumber.trim(),
-          map_lat: mapLat,
-          map_lng: mapLng,
-          delivery_type: deliveryType,
-          delivery_slot: deliverySlotValue ?? undefined,
-          payment_method: paymentMethod,
-          coupon_code: appliedCoupon?.code ?? null,
-          credit_used_kwd: pricing.creditUsedKwd,
-          notes: mapLinkNote.trim() || undefined,
-          locale: isArabic ? "ar" : "en",
-        }),
-      });
-
-      const orderData = (await orderRes.json()) as {
-        order?: { order_number: string; total_kwd: number };
-        error?: string;
-      };
-
-      if (!orderRes.ok || !orderData.order) {
-        setErrorMsg(orderData.error ?? t("submitFailed"));
-        toast(orderData.error ?? t("submitFailed"), "error");
-        return;
-      }
-
-      const orderNumber = orderData.order.order_number;
-      const cleanPhone = normalizeKuwaitPhoneInput(phone);
-
-      if (paymentMethod === "cod") {
-        clearCart();
-        router.push(
-          `/orders/${encodeURIComponent(orderNumber)}?phone=${encodeURIComponent(cleanPhone)}`,
-        );
-        return;
-      }
-
-      if (paymentMethod === "whatsapp") {
-        const waUrl = buildCartWhatsAppUrl(locale, {
-          items: cart.map((i) => ({
-            nameEn: i.nameEn,
-            nameAr: i.nameAr,
-            size: i.size,
-            colorName: i.colorName,
-            quantity: i.quantity,
-            unitPriceKwd: i.unitPriceKwd,
-          })),
-          pricing,
-          couponCode: appliedCoupon?.code ?? null,
-          orderNumber,
-          areaLabel: `${isArabic ? selectedGov.name_ar : selectedGov.name_en} - ${
-            isArabic ? selectedArea.name_ar : selectedArea.name_en
-          }`,
+    const cleanPhone = normalizeKuwaitPhoneInput(phone);
+    if (
+      paymentMethod === "cod" &&
+      STORE_CONFIG.codOtpEnabled &&
+      pricing.totalKwd >= STORE_CONFIG.codOtpThresholdKwd &&
+      !otpVerifiedToken
+    ) {
+      setSubmitting(true);
+      try {
+        const checkRes = await fetch("/api/cod/otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "check",
+            phone: cleanPhone,
+            totalKwd: pricing.totalKwd,
+          }),
         });
-        clearCart();
-        window.open(waUrl, "_blank", "noopener,noreferrer");
-        router.push(
-          `/orders/${encodeURIComponent(orderNumber)}?phone=${encodeURIComponent(cleanPhone)}`,
-        );
-        return;
+        const checkData = (await checkRes.json()) as { otpRequired?: boolean };
+        if (checkData.otpRequired) {
+          await requestCodOtp(cleanPhone);
+          return;
+        }
+      } finally {
+        setSubmitting(false);
       }
-
-      // Online Gateway (knet | apple_pay | card)
-      const chargeRes = await fetch("/api/payments/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderNumber,
-          phone: cleanPhone,
-          paymentMethod,
-          locale: isArabic ? "ar" : "en",
-        }),
-      });
-
-      const chargeData = (await chargeRes.json()) as {
-        redirectUrl?: string;
-        error?: string;
-      };
-
-      if (!chargeRes.ok || !chargeData.redirectUrl) {
-        setErrorMsg(chargeData.error ?? t("gatewayFailed"));
-        return;
-      }
-
-      window.location.assign(chargeData.redirectUrl);
-    } catch {
-      setErrorMsg(t("submitFailed"));
-    } finally {
-      setSubmitting(false);
     }
+
+    await submitOrder();
   };
 
   if (cart.length === 0) {
@@ -392,6 +507,56 @@ export function CheckoutClient({
                 />
               </div>
             </div>
+            {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
+              <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
+            )}
+
+            {otpModalOpen && paymentMethod === "cod" && (
+              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
+                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
+                <p className="text-xs text-chocolate-soft">
+                  {t("codOtpBody", {
+                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
+                  })}
+                </p>
+                {otpDevHint && (
+                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
+                    {t("codOtpDevCode", { code: otpDevHint })}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[160px] flex-1">
+                    <Input
+                      id="cod-otp-code"
+                      dir="ltr"
+                      maxLength={6}
+                      inputMode="numeric"
+                      label={t("codOtpCodeLabel")}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    loading={otpBusy}
+                    onClick={() => void handleVerifyCodOtp()}
+                  >
+                    {t("codOtpVerify")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={otpBusy}
+                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
+                  >
+                    {t("codOtpResend")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 2. Kuwait Address */}
@@ -490,6 +655,56 @@ export function CheckoutClient({
                 />
               </div>
             </div>
+            {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
+              <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
+            )}
+
+            {otpModalOpen && paymentMethod === "cod" && (
+              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
+                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
+                <p className="text-xs text-chocolate-soft">
+                  {t("codOtpBody", {
+                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
+                  })}
+                </p>
+                {otpDevHint && (
+                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
+                    {t("codOtpDevCode", { code: otpDevHint })}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[160px] flex-1">
+                    <Input
+                      id="cod-otp-code"
+                      dir="ltr"
+                      maxLength={6}
+                      inputMode="numeric"
+                      label={t("codOtpCodeLabel")}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    loading={otpBusy}
+                    onClick={() => void handleVerifyCodOtp()}
+                  >
+                    {t("codOtpVerify")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={otpBusy}
+                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
+                  >
+                    {t("codOtpResend")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 3. Delivery */}
@@ -584,6 +799,56 @@ export function CheckoutClient({
                 </Select>
               </div>
             )}
+            {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
+              <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
+            )}
+
+            {otpModalOpen && paymentMethod === "cod" && (
+              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
+                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
+                <p className="text-xs text-chocolate-soft">
+                  {t("codOtpBody", {
+                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
+                  })}
+                </p>
+                {otpDevHint && (
+                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
+                    {t("codOtpDevCode", { code: otpDevHint })}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[160px] flex-1">
+                    <Input
+                      id="cod-otp-code"
+                      dir="ltr"
+                      maxLength={6}
+                      inputMode="numeric"
+                      label={t("codOtpCodeLabel")}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    loading={otpBusy}
+                    onClick={() => void handleVerifyCodOtp()}
+                  >
+                    {t("codOtpVerify")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={otpBusy}
+                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
+                  >
+                    {t("codOtpResend")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 4. Payment */}
@@ -607,14 +872,24 @@ export function CheckoutClient({
               </label>
             )}
 
+            {!onlinePaymentsAvailable && (
+              <p className="rounded-[14px] bg-peach/70 px-4 py-3 text-xs font-semibold text-chocolate">
+                {t("onlinePaymentsUnavailable")}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {(
                 [
-                  { id: "knet" as const, label: t("payKnet"), badge: "Kuwait" },
-                  ...(applePaySupported
-                    ? [{ id: "apple_pay" as const, label: t("payApplePay"), badge: "Express" }]
+                  ...(onlinePaymentsAvailable
+                    ? ([
+                        { id: "knet" as const, label: t("payKnet"), badge: "Kuwait" },
+                        ...(applePaySupported
+                          ? [{ id: "apple_pay" as const, label: t("payApplePay"), badge: "Express" }]
+                          : []),
+                        { id: "card" as const, label: t("payCard"), badge: "Visa / MC" },
+                      ] as const)
                     : []),
-                  { id: "card" as const, label: t("payCard"), badge: "Visa / MC" },
                   { id: "cod" as const, label: t("payCod"), badge: "Door" },
                   { id: "whatsapp" as const, label: t("payWhatsApp"), badge: "Chat" },
                 ] as const
@@ -661,6 +936,56 @@ export function CheckoutClient({
                 </label>
               ))}
             </div>
+            {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
+              <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
+            )}
+
+            {otpModalOpen && paymentMethod === "cod" && (
+              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
+                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
+                <p className="text-xs text-chocolate-soft">
+                  {t("codOtpBody", {
+                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
+                  })}
+                </p>
+                {otpDevHint && (
+                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
+                    {t("codOtpDevCode", { code: otpDevHint })}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[160px] flex-1">
+                    <Input
+                      id="cod-otp-code"
+                      dir="ltr"
+                      maxLength={6}
+                      inputMode="numeric"
+                      label={t("codOtpCodeLabel")}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    loading={otpBusy}
+                    onClick={() => void handleVerifyCodOtp()}
+                  >
+                    {t("codOtpVerify")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={otpBusy}
+                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
+                  >
+                    {t("codOtpResend")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
 
@@ -729,6 +1054,25 @@ export function CheckoutClient({
                   <span dir="ltr">-{formatKWD(pricing.creditUsedKwd, locale)}</span>
                 </div>
               )}
+              {(() => {
+                const rawTotal = Math.max(
+                  0,
+                  roundKwd(
+                    pricing.netMerchandiseKwd + pricing.deliveryFeeKwd - pricing.creditUsedKwd,
+                  ),
+                );
+                const codRoundingAdj = roundKwd(pricing.totalKwd - rawTotal);
+                if (codRoundingAdj === 0) return null;
+                return (
+                  <div className="flex justify-between text-xs text-chocolate-soft">
+                    <span>{t("codRoundingAdjustment")}</span>
+                    <span dir="ltr">
+                      {codRoundingAdj > 0 ? "+" : ""}
+                      {formatKWD(codRoundingAdj, locale)}
+                    </span>
+                  </div>
+                );
+              })()}
               <div className="flex justify-between border-t border-chocolate/10 pt-2.5 font-display text-xl font-bold text-chocolate">
                 <span>{tCart("total")}</span>
                 <span dir="ltr">{formatKWD(pricing.totalKwd, locale)}</span>

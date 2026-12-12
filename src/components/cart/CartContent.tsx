@@ -90,7 +90,12 @@ export function CartContent({
       const res = await fetch("/api/coupons/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, subtotal: subtotalAfterBundle }),
+        body: JSON.stringify({
+          code,
+          subtotal: subtotalAfterBundle,
+          hasBundle: pricing.bundleDiscountKwd > 0,
+          bundleDiscountKwd: pricing.bundleDiscountKwd,
+        }),
       });
       const data = (await res.json()) as {
         valid?: boolean;
@@ -98,11 +103,18 @@ export function CartContent({
         type?: "percent" | "fixed";
         value?: number;
         min_order_kwd?: number;
+        stackable?: boolean;
+        max_discount_kwd?: number | null;
         reason?: string;
       };
 
       if (!data.valid || !data.code || !data.type || typeof data.value !== "number") {
-        toast(t("couponInvalid"), "error");
+        toast(
+          data.reason === "non_stackable_with_bundle"
+            ? t("couponNonStackable")
+            : t("couponInvalid"),
+          "error",
+        );
         return;
       }
 
@@ -111,6 +123,9 @@ export function CartContent({
         type: data.type,
         value: Number(data.value),
         minOrderKwd: Number(data.min_order_kwd ?? 0),
+        stackable: Boolean(data.stackable),
+        maxDiscountKwd:
+          typeof data.max_discount_kwd === "number" ? Number(data.max_discount_kwd) : null,
       });
       toast(t("couponApplied", { code: data.code }));
     } catch {
@@ -337,6 +352,9 @@ export function CartContent({
           </Button>
         </div>
 
+        {appliedCoupon && pricing.couponRejectedReason === "non_stackable_with_bundle" && (
+          <p className="mt-2 text-xs font-semibold text-warning">{t("couponNonStackable")}</p>
+        )}
         {appliedCoupon && (
           <div className="mt-2.5 flex items-center justify-between gap-2 text-xs font-bold text-success">
             <span>

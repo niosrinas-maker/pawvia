@@ -1,10 +1,26 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowUpRight, Package, Plus, ShoppingBag, Ticket } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Package,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Ticket,
+} from "lucide-react";
+import { STORE_CONFIG } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import { isSentryConfigured } from "@/lib/monitoring";
+import {
+  areOnlinePaymentsAvailable,
+  getPaymentProviderName,
+  isLivePaymentConfigured,
+} from "@/lib/payments";
 import { requireAdminSession } from "@/lib/supabase/admin";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import type { AdminLowStockRow, OrderRow } from "@/types/db";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ReleaseExpiredHoldsButton } from "@/components/admin/ReleaseExpiredHoldsButton";
 import { Badge } from "@/components/ui/Badge";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +61,16 @@ export default async function AdminDashboardPage() {
   const todayRevenue = todayOrders.reduce((sum, o) => sum + Number(o.total_kwd || 0), 0);
   const monthRevenue = monthOrders.reduce((sum, o) => sum + Number(o.total_kwd || 0), 0);
   const pendingOrders = orders.filter((o) => o.status === "pending");
+  const awaitingPaymentOrders = orders.filter((o) => o.status === "awaiting_payment");
+
+  const providerName = getPaymentProviderName();
+  const livePaymentReady = isLivePaymentConfigured();
+  const onlinePayAvailable = areOnlinePaymentsAvailable();
+  const webhookSecretSet = Boolean(process.env.PAYMENT_WEBHOOK_SECRET?.trim());
+  const serviceRoleSet = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+  const cronSecretSet = Boolean(process.env.CRON_SECRET?.trim());
+  const sentryConfigured = isSentryConfigured();
+  const otpProviderName = (process.env.COD_OTP_PROVIDER ?? "mock").trim().toLowerCase();
 
   return (
     <AdminShell adminEmail={session.email} lowStockCount={lowStock.length}>
@@ -201,6 +227,94 @@ export default async function AdminDashboardPage() {
             )}
           </section>
         </div>
+
+        {/* Payments & Go-Live Health Card */}
+        <section className="rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-chocolate">
+                <ShieldCheck className="h-5 w-5 text-blush-deep" aria-hidden="true" />
+                <span>Payments &amp; Go-Live Health</span>
+              </h2>
+              <p className="text-xs text-chocolate-soft">
+                Gateway mode, webhook integrity, 15-minute stock holds ({awaitingPaymentOrders.length}{" "}
+                awaiting payment), COD OTP &amp; monitoring.
+              </p>
+            </div>
+            <ReleaseExpiredHoldsButton />
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-[16px] bg-cream/80 p-3.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-chocolate-soft">
+                Gateway Provider
+              </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="font-mono text-sm font-bold uppercase text-chocolate">
+                  {providerName}
+                </span>
+                <Badge
+                  variant={livePaymentReady ? "success" : onlinePayAvailable ? "low_stock" : "neutral"}
+                >
+                  {livePaymentReady
+                    ? "Live Keys Active"
+                    : onlinePayAvailable
+                      ? "Dev Sandbox"
+                      : "Mock Blocked (Prod)"}
+                </Badge>
+              </div>
+              <p className="mt-1 text-[11px] text-chocolate-soft">
+                {onlinePayAvailable
+                  ? "KNET / Card shown in checkout"
+                  : "COD & WhatsApp only until live keys are added"}
+              </p>
+            </div>
+
+            <div className="rounded-[16px] bg-cream/80 p-3.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-chocolate-soft">
+                Webhook &amp; Service Key
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <Badge variant={webhookSecretSet ? "success" : "sale"}>
+                  Webhook Secret: {webhookSecretSet ? "Set" : "Missing (Fail-Closed)"}
+                </Badge>
+                <Badge variant={serviceRoleSet ? "success" : "low_stock"}>
+                  Service Role: {serviceRoleSet ? "Set" : "Missing"}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="rounded-[16px] bg-cream/80 p-3.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-chocolate-soft">
+                COD Policy &amp; Cron Holds
+              </p>
+              <p className="mt-1.5 font-semibold text-chocolate">
+                Rounding: {STORE_CONFIG.codRoundingStepKwd.toFixed(3)} KWD · Hold:{" "}
+                {STORE_CONFIG.orderHoldMinutes}m
+              </p>
+              <p className="mt-1 text-[11px] text-chocolate-soft">
+                COD OTP:{" "}
+                {STORE_CONFIG.codOtpEnabled
+                  ? `Enabled >= ${formatKWD(STORE_CONFIG.codOtpThresholdKwd, "en")} (${otpProviderName})`
+                  : "Disabled (optional)"}
+                {" · "}Cron secret: {cronSecretSet ? "Configured" : "Not set"}
+              </p>
+            </div>
+
+            <div className="rounded-[16px] bg-cream/80 p-3.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-chocolate-soft">
+                Telemetry &amp; Caps
+              </p>
+              <p className="mt-1.5 font-semibold text-chocolate">
+                Global Discount Cap: {STORE_CONFIG.maxTotalDiscountPercentOfSubtotal}%
+              </p>
+              <p className="mt-1 text-[11px] text-chocolate-soft">
+                Sentry DSN: {sentryConfigured ? "Active" : "Optional (not set)"} · Vercel
+                Analytics/Speed Insights wired
+              </p>
+            </div>
+          </div>
+        </section>
 
         {/* Quick Actions Strip */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

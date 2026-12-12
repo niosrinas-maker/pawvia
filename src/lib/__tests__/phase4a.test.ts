@@ -39,7 +39,7 @@ describe("pricing engine (bundles, coupons, delivery, credit)", () => {
         { productId: collarId, unitPriceKwd: 2.75, quantity: 1 },
       ],
       deliveryType: "standard",
-      coupon: { code: "PAWVIAVIP", type: "percent", value: 10 },
+      coupon: { code: "PAWVIAVIP", type: "percent", value: 10, stackable: true },
     });
     // Subtotal 6.650, bundle 0.998 -> net 5.652 -> coupon 10% = 0.565 -> net 5.087 -> fee 1.500 -> total 6.587
     expect(totalsBelow.subtotalKwd).toBe(6.65);
@@ -69,8 +69,11 @@ describe("pricing engine (bundles, coupons, delivery, credit)", () => {
     expect(totals.totalKwd).toBe(0);
   });
 
-  it("handles fixed coupons and express delivery", () => {
-    expect(calculateCouponDiscount({ code: "FIX", type: "fixed", value: 5 }, 3.2)).toBe(3.2);
+  it("caps fixed coupons at the 35% global discount margin limit and computes express delivery", () => {
+    // 35% of 3.200 KWD = 1.120 KWD max discount cap
+    expect(calculateCouponDiscount({ code: "FIX", type: "fixed", value: 5 }, 3.2).discountKwd).toBe(
+      1.12,
+    );
     expect(calculateDeliveryFee("express", 25)).toBe(2.5);
   });
 });

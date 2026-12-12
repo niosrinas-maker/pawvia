@@ -1,4 +1,22 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
+
+function readEnvFileVar(name: string): string | undefined {
+  if (process.env[name]) return process.env[name];
+  const envPath = path.join(process.cwd(), ".env.local");
+  if (!fs.existsSync(envPath)) return undefined;
+  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq > 0 && trimmed.slice(0, eq).trim() === name) {
+      return trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    }
+  }
+  return undefined;
+}
 
 test.describe("Pawvia Storefront & Checkout E2E", () => {
   test("EN & AR RTL cart, no preselected clothing size, WhatsApp prefill, and checkout rendering", async ({
@@ -169,9 +187,17 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     }
   });
 
-  test("Mock payment gateway success and failure recovery paths", async ({ page }) => {
+  test("Mock payment gateway & return page status polling (never trusts URL status)", async ({
+    page,
+  }) => {
+    // Visiting return page with forged ?status=success must NEVER trust URL param without API confirmation
+    await page.goto("/en/checkout/result?order=PV-FORGED-0001&token=bad&status=success");
+    await expect(page.getByRole("heading", { name: /Payment Not Completed/i })).toBeVisible({
+      timeout: 30_000,
+    });
+
     await page.goto(
-      "/en/checkout/mock?order=PV-20261209-1001&phone=55123456&amount=6.587&method=knet&ref=MOCK-TEST",
+      "/en/checkout/mock?order=PV-20261209-1001&token=TOK123&amount=6.587&method=knet&ref=MOCK-TEST",
     );
     await expect(page.getByText(/6\.587 KWD/i)).toBeVisible();
 
@@ -183,14 +209,19 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     }
 
     await page.getByRole("button", { name: /Simulate Payment Failure/i }).click();
-    await expect(page).toHaveURL(/\/en\/checkout\/result.*status=failed/);
-    await expect(page.getByRole("button", { name: /Retry Payment/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/checkout\/result\?order=PV-20261209-1001/);
+    await expect(page.getByRole("button", { name: /Retry Payment/i })).toBeVisible({
+      timeout: 30_000,
+    });
 
     await page.goto(
-      "/en/checkout/mock?order=PV-20261209-1001&phone=55123456&amount=6.587&method=knet&ref=MOCK-TEST",
+      "/en/checkout/mock?order=PV-20261209-1001&token=TOK123&amount=6.587&method=knet&ref=MOCK-TEST",
     );
     await page.getByRole("button", { name: /Simulate Payment Success/i }).click();
-    await expect(page).toHaveURL(/\/en\/checkout\/result.*status=success/);
+    await expect(page).toHaveURL(/\/en\/checkout\/result\?order=PV-20261209-1001/);
+    await expect(page.getByRole("heading", { name: /Payment Confirmed!/i })).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   test("Care Corner & VIP pages render cleanly in EN and AR", async ({ page }) => {
@@ -208,7 +239,8 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await expect(page.locator("code", { hasText: "PAWVIAVIP" }).first()).toBeVisible();
   });
 
-  test("Security & RLS negative checks: admin routes, REST tables, uploads, and tampered order inputs", async ({
+  test("Security & RLS negative checks: admin routes, REST tables, storage buckets, webhook & headers", async ({
+    page,
     request,
   }) => {
     // 1. Unauthenticated admin endpoints must return 401
@@ -220,23 +252,45 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
       "/api/admin/reviews",
       "/api/admin/care",
       "/api/admin/banners",
+      "/api/admin/orders/release-expired",
     ]) {
       const res = await request.get(endpoint);
-      expect(res.status(), endpoint).toBe(401);
+      expect([401, 405], endpoint).toContain(res.status());
     }
 
-    // 2. Middleware protects admin HTML pages
-    const adminPageRes = await request.get("/admin/orders", { maxRedirects: 0 });
-    expect([302, 303, 307, 308, 401]).toContain(adminPageRes.status());
+    // 2. Proxy middleware protects admin HTML pages & redirects unauthenticated visitors to /admin/login
+    for (const adminPath of ["/admin", "/admin/orders", "/admin/products", "/admin/coupons"]) {
+      const adminPageRes = await request.get(adminPath, { maxRedirects: 0 });
+      expect([302, 303, 307, 308], adminPath).toContain(adminPageRes.status());
+      expect(adminPageRes.headers()["location"] ?? "").toContain("/admin/login");
+    }
 
-    // 3. Upload endpoints require authentication
+    await page.goto("/admin/products");
+    await expect(page).toHaveURL(/\/admin\/login/);
+
+    // 3. Upload & webhook endpoints fail closed for unauthenticated/unsigned calls
     const adminUploadRes = await request.post("/api/admin/upload");
     expect(adminUploadRes.status()).toBe(401);
 
     const accountUploadRes = await request.post("/api/account/upload");
     expect(accountUploadRes.status()).toBe(401);
 
-    // 4. create_order & coupon validation reject tampered inputs
+    const webhookRes = await request.post("/api/payments/webhook", {
+      data: { orderNumber: "PV-FAKE", gatewayRef: "REF", outcome: "paid" },
+    });
+    expect([401, 503]).toContain(webhookRes.status());
+
+    // 4. Security headers + Content-Security-Policy-Report-Only present on responses
+    const homeHeadersRes = await request.get("/en");
+    const h = homeHeadersRes.headers();
+    expect(h["strict-transport-security"]).toContain("max-age=");
+    expect(h["x-content-type-options"]).toBe("nosniff");
+    expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(h["permissions-policy"]).toContain("geolocation=(self)");
+    expect(h["x-frame-options"]).toBe("SAMEORIGIN");
+    expect(h["content-security-policy-report-only"]).toContain("frame-ancestors 'self'");
+
+    // 5. create_order & coupon validation reject tampered inputs
     const negativeQtyOrder = await request.post("/api/orders", {
       data: {
         items: [{ variant_id: "00000000-0000-4000-8000-000000000001", qty: -2 }],
@@ -278,9 +332,9 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     const badCouponJson = (await badCouponRes.json()) as { valid?: boolean };
     expect(badCouponJson.valid).toBe(false);
 
-    // 5. Direct Supabase REST anon checks across restricted tables
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    // 6. Direct Supabase REST anon checks across restricted tables & both storage buckets
+    const supabaseUrl = readEnvFileVar("NEXT_PUBLIC_SUPABASE_URL");
+    const anonKey = readEnvFileVar("NEXT_PUBLIC_SUPABASE_ANON_KEY");
     if (supabaseUrl && anonKey) {
       for (const table of [
         "orders",
@@ -288,6 +342,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
         "pet_profiles",
         "referrals",
         "store_credit_ledger",
+        "payment_events",
       ]) {
         const restRes = await request.get(`${supabaseUrl}/rest/v1/${table}?select=id`, {
           headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
@@ -297,6 +352,36 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
           expect(rows, table).toEqual([]);
         }
       }
+
+      const uploadImgRes = await request.post(
+        `${supabaseUrl}/storage/v1/object/product-images/products/rls-probe/test.png`,
+        {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            "Content-Type": "image/png",
+          },
+          data: Buffer.from("89504e470d0a1a0a", "hex"),
+        },
+      );
+      expect([400, 401, 403], "product-images anon upload blocked").toContain(
+        uploadImgRes.status(),
+      );
+
+      const uploadModelRes = await request.post(
+        `${supabaseUrl}/storage/v1/object/models-3d/rls-probe/test.glb`,
+        {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            "Content-Type": "model/gltf-binary",
+          },
+          data: Buffer.from("glTF"),
+        },
+      );
+      expect([400, 401, 403], "models-3d anon upload blocked").toContain(
+        uploadModelRes.status(),
+      );
     }
   });
 

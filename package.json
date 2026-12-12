@@ -20,6 +20,8 @@
     "@react-three/fiber": "^9.1.2",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "browser-image-compression": "^2.0.2",
     "framer-motion": "^12.6.3",
     "lucide-react": "^0.511.0",

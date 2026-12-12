@@ -6,7 +6,6 @@ import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { formatKWD } from "@/lib/format/currency";
-import { useShopStore } from "@/store/shop";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -15,9 +14,9 @@ function MockGatewayInner() {
   const locale = useLocale();
   const router = useRouter();
   const sp = useSearchParams();
-  const clearCart = useShopStore((s) => s.clearCart);
 
   const orderNumber = sp.get("order") ?? "";
+  const token = sp.get("token") ?? "";
   const phone = sp.get("phone") ?? "";
   const amount = Number.parseFloat(sp.get("amount") ?? "0");
   const method = sp.get("method") ?? "knet";
@@ -28,20 +27,25 @@ function MockGatewayInner() {
   const simulateOutcome = async (outcome: "paid" | "failed") => {
     setProcessing(true);
     try {
-      await fetch("/api/payments/webhook", {
+      const res = await fetch("/api/payments/mock-complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber, gatewayRef, outcome }),
+        body: JSON.stringify({
+          orderNumber,
+          gatewayRef,
+          amountKwd: Number.isFinite(amount) ? amount : 0,
+          outcome,
+        }),
       });
+      const data = (await res.json().catch(() => ({}))) as {
+        simulatedLocally?: boolean;
+      };
 
-      if (outcome === "paid") {
-        clearCart();
-      }
-
+      const simQuery = data.simulatedLocally ? `&sim=${outcome}` : "";
       router.push(
-        `/checkout/result?order=${encodeURIComponent(orderNumber)}&phone=${encodeURIComponent(
-          phone,
-        )}&status=${outcome === "paid" ? "success" : "failed"}`,
+        `/checkout/result?order=${encodeURIComponent(orderNumber)}&token=${encodeURIComponent(
+          token || phone,
+        )}${simQuery}`,
       );
     } finally {
       setProcessing(false);

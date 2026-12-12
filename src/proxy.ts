@@ -6,7 +6,7 @@ import { routing } from "./i18n/routing";
 
 const intlMiddleware = createMiddleware(routing);
 
-async function handleAdminMiddleware(request: NextRequest): Promise<NextResponse> {
+async function handleAdminProxy(request: NextRequest): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
   const envCheck = validatePublicEnv();
   if (!envCheck.ok || !envCheck.data) {
@@ -78,11 +78,11 @@ async function handleAdminMiddleware(request: NextRequest): Promise<NextResponse
   return response;
 }
 
-export default async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   if (pathname.startsWith("/admin")) {
-    return handleAdminMiddleware(request);
+    return handleAdminProxy(request);
   }
 
   return intlMiddleware(request);

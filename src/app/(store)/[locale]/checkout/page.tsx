@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { buildStoreMetadata } from "@/lib/seo";
+import { areOnlinePaymentsAvailable } from "@/lib/payments";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 
@@ -55,6 +56,7 @@ export default async function CheckoutPage({
   return (
     <CheckoutClient
       locale={locale}
+      onlinePaymentsAvailable={areOnlinePaymentsAvailable()}
       prefill={{ email, availableCreditKwd: Math.max(0, availableCreditKwd) }}
     />
   );

@@ -7,6 +7,17 @@ import type {
   VerifiedWebhookEvent,
 } from "@/lib/payments/types";
 
+function parseJsonSafe(rawBody: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(rawBody) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export class TapPaymentProvider implements PaymentProvider {
   readonly name = "tap" as const;
 
@@ -23,6 +34,11 @@ export class TapPaymentProvider implements PaymentProvider {
           ? "src_apple_pay"
           : "src_card";
 
+    const returnParams = new URLSearchParams({
+      order: input.orderNumber,
+      ...(input.publicToken ? { token: input.publicToken } : {}),
+    });
+
     const res = await fetch("https://api.tap.company/v2/charges", {
       method: "POST",
       headers: {
@@ -36,14 +52,15 @@ export class TapPaymentProvider implements PaymentProvider {
         customer: {
           first_name: input.customerName,
           email: input.customerEmail || undefined,
-          phone: { country_code: "965", number: input.customerPhone.replace(/\D/g, "").slice(-8) },
+          phone: {
+            country_code: "965",
+            number: input.customerPhone.replace(/\D/g, "").slice(-8),
+          },
         },
         source: { id: sourceId },
         post: { url: `${input.siteUrl}/api/payments/webhook` },
         redirect: {
-          url: `${input.siteUrl}/${input.locale}/checkout/result?order=${encodeURIComponent(
-            input.orderNumber,
-          )}&phone=${encodeURIComponent(input.customerPhone)}`,
+          url: `${input.siteUrl}/${input.locale}/checkout/result?${returnParams.toString()}`,
         },
       }),
     });
@@ -75,39 +92,82 @@ export class TapPaymentProvider implements PaymentProvider {
       return {
         verified: false,
         orderNumber: "",
+        gatewayOrderId: "",
         gatewayRef: "",
+        amountKwd: null,
+        currency: null,
         status: "failed",
         reason: "PAYMENT_WEBHOOK_SECRET not configured",
       };
     }
 
-    const headerSig = request.headers.get("hashstring") ?? request.headers.get("x-tap-signature") ?? "";
-    const parsed = JSON.parse(rawBody) as {
-      id?: string;
-      status?: string;
-      reference?: { order?: string };
-    };
+    const rawParsed = parseJsonSafe(rawBody);
+    if (!rawParsed) {
+      return {
+        verified: false,
+        orderNumber: "",
+        gatewayOrderId: "",
+        gatewayRef: "",
+        amountKwd: null,
+        currency: null,
+        status: "failed",
+        reason: "Invalid JSON webhook payload",
+      };
+    }
+
+    const headerSig = (
+      request.headers.get("hashstring") ??
+      request.headers.get("x-tap-signature") ??
+      ""
+    ).trim();
 
     const computed = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+    const sigBuf = Buffer.from(headerSig);
+    const expBuf = Buffer.from(computed);
     const valid =
-      headerSig.length === computed.length &&
-      crypto.timingSafeEqual(Buffer.from(headerSig), Buffer.from(computed));
+      sigBuf.length === expBuf.length &&
+      sigBuf.length > 0 &&
+      crypto.timingSafeEqual(sigBuf, expBuf);
 
     if (!valid) {
       return {
         verified: false,
         orderNumber: "",
+        gatewayOrderId: "",
         gatewayRef: "",
+        amountKwd: null,
+        currency: null,
         status: "failed",
         reason: "Invalid Tap webhook signature",
+        rawEvent: rawParsed,
       };
     }
+
+    const parsed = rawParsed as {
+      id?: string;
+      status?: string;
+      amount?: number | string;
+      currency?: string;
+      reference?: { order?: string };
+    };
+
+    const parsedAmount =
+      parsed.amount !== undefined ? Number(parsed.amount) : Number.NaN;
 
     return {
       verified: true,
       orderNumber: parsed.reference?.order ?? "",
+      gatewayOrderId: parsed.reference?.order ?? "",
       gatewayRef: parsed.id ?? "",
-      status: parsed.status === "CAPTURED" ? "paid" : parsed.status === "INITIATED" ? "pending" : "failed",
+      amountKwd: Number.isFinite(parsedAmount) ? parsedAmount : null,
+      currency: parsed.currency ? String(parsed.currency).toUpperCase() : null,
+      status:
+        parsed.status === "CAPTURED"
+          ? "paid"
+          : parsed.status === "INITIATED"
+            ? "pending"
+            : "failed",
+      rawEvent: rawParsed,
     };
   }
 }
