@@ -748,7 +748,7 @@ function ProductShowcaseInner({
               key={idx}
               type="button"
               onClick={() => setGalleryIndex(idx)}
-              aria-label={`${productName} ${idx + 1}`}
+              aria-label={isArabic ? `${productName} - عرض ${idx + 1}` : `${productName} view ${idx + 1}`}
               className={cn(
                 "relative h-18 w-18 shrink-0 overflow-hidden rounded-[14px] border-2 bg-white transition-all cursor-pointer",
                 galleryIndex === idx
@@ -756,7 +756,12 @@ function ProductShowcaseInner({
                   : "border-transparent opacity-75 hover:opacity-100",
               )}
             >
-              {renderCardVisual(entry, `${productName} ${idx + 1}`, false, "72px")}
+              {renderCardVisual(
+                entry,
+                isArabic ? `${productName} - عرض ${idx + 1}` : `${productName} view ${idx + 1}`,
+                false,
+                "72px",
+              )}
             </button>
           ))}
         </div>
@@ -783,7 +788,12 @@ function ProductShowcaseInner({
               style={{ transform: `scale(${zoomScale})` }}
               className="h-full w-full transition-transform duration-150"
             >
-              {renderCardVisual(activeEntry, productName, false, "(max-width: 768px) 95vw, 500px")}
+              {renderCardVisual(
+                activeEntry,
+                isArabic ? `${productName} - صورة مكبرة` : `${productName} zoomed view`,
+                false,
+                "(max-width: 768px) 95vw, 500px",
+              )}
             </div>
           </div>
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { isLivePaymentConfigured } from "@/lib/payments";
+import { buildStoreMetadata } from "@/lib/seo";
 import { CartContent } from "@/components/cart/CartContent";
 
 export async function generateMetadata({
@@ -9,13 +10,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "سلة التسوق" : "Shopping Cart",
-    alternates: {
-      canonical: `/${locale}/cart`,
-      languages: { en: "/en/cart", ar: "/ar/cart" },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/cart",
+    title: tMeta("cartTitle"),
+    description: tMeta("cartDescription"),
+    robots: { index: false, follow: false },
+  });
 }
 
 export default async function CartPage({

@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { BRAND_NAME_AR, STORE_CONFIG } from "@/lib/config";
 import { getInstagramUrl } from "@/lib/env";
 import { isLivePaymentConfigured } from "@/lib/payments";
+import { buildStoreMetadata } from "@/lib/seo";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
 
@@ -16,14 +17,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "aboutPage" });
-  return {
+  return buildStoreMetadata({
+    locale,
+    path: "/about",
     title: t("metaTitle"),
     description: t("metaDescription"),
-    alternates: {
-      canonical: `/${locale}/about`,
-      languages: { en: "/en/about", ar: "/ar/about" },
-    },
-  };
+  });
 }
 
 export default async function AboutPage({

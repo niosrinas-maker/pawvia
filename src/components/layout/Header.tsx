@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
-import type { AppLocale } from "@/lib/config";
+import { categoryToUrlSlug, type AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
 import type { ActiveCatalogCounts } from "@/lib/supabase/counts";
 import { useShopStore } from "@/store/shop";
@@ -103,7 +103,11 @@ export function Header({
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <Link href="/" className="inline-flex shrink-0 items-center focus-visible:rounded-xl">
+          <Link
+            href="/"
+            aria-label="Pawvia"
+            className="inline-flex shrink-0 items-center focus-visible:rounded-xl"
+          >
             <PawviaWordmark className="[&>svg]:h-7 sm:[&>svg]:h-9" />
           </Link>
         </div>
@@ -195,7 +199,7 @@ export function Header({
                     {visibleCategories.map((cat) => (
                       <Link
                         key={cat}
-                        href={`/shop/${cat}`}
+                        href={`/shop/${categoryToUrlSlug(cat)}`}
                         onClick={() => setDesktopMenu(null)}
                         className="rounded-[14px] px-3.5 py-2.5 text-sm font-semibold text-chocolate transition-colors hover:bg-peach/70 text-start"
                       >
@@ -375,7 +379,7 @@ export function Header({
                 {visibleCategories.map((cat) => (
                   <Link
                     key={cat}
-                    href={`/shop/${cat}`}
+                    href={`/shop/${categoryToUrlSlug(cat)}`}
                     onClick={() => setMobileOpen(false)}
                     className="rounded-[14px] bg-white px-3.5 py-2.5 text-sm font-semibold text-chocolate shadow-paw-soft text-start"
                   >

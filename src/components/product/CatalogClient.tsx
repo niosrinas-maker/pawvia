@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { SlidersHorizontal, Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
-import type { AppLocale } from "@/lib/config";
+import { categoryToUrlSlug, type AppLocale } from "@/lib/config";
+import { localizeColorName } from "@/lib/format/colors";
 import { formatKWD } from "@/lib/format/currency";
 import type { CatalogQueryResult, CatalogSort } from "@/lib/supabase/catalog";
 import type { ActiveCatalogCounts } from "@/lib/supabase/counts";
@@ -119,7 +120,7 @@ export function CatalogClient({
     }
 
     const queryParams = new URLSearchParams();
-    if (!lockedCategory && category) queryParams.set("category", category);
+    if (!lockedCategory && category) queryParams.set("category", categoryToUrlSlug(category));
     if (!lockedPet && pet) queryParams.set("pet", pet);
     if (size) queryParams.set("size", size);
     if (color) queryParams.set("color", color);
@@ -348,17 +349,24 @@ export function CatalogClient({
             {t("filterColor")}
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
-            {initialResult.availableColors.map((c) => (
-              <Swatch
-                key={c.hex}
-                colorHex={c.hex}
-                label={c.name}
-                selected={color === c.hex}
-                onClick={() =>
-                  startTransition(() => setColor((prev) => (prev === c.hex ? undefined : c.hex)))
-                }
-              />
-            ))}
+            {initialResult.availableColors.map((c) => {
+              const colorLabel = localizeColorName(c.name, locale);
+              return (
+                <Swatch
+                  key={c.hex}
+                  colorHex={c.hex}
+                  label={
+                    locale === "ar"
+                      ? `تصفية حسب اللون: ${colorLabel}`
+                      : `Filter by color: ${colorLabel}`
+                  }
+                  selected={color === c.hex}
+                  onClick={() =>
+                    startTransition(() => setColor((prev) => (prev === c.hex ? undefined : c.hex)))
+                  }
+                />
+              );
+            })}
           </div>
         </div>
       )}

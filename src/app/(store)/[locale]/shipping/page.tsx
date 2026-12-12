@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 import { getLegalMeta } from "@/lib/legal";
 import { isLivePaymentConfigured } from "@/lib/payments";
+import { buildStoreMetadata } from "@/lib/seo";
 import { LegalPageView } from "@/components/layout/LegalPageView";
 import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
 
@@ -12,14 +13,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const meta = getLegalMeta("shipping", locale);
-  return {
+  return buildStoreMetadata({
+    locale,
+    path: "/shipping",
     title: meta.title,
     description: meta.description,
-    alternates: {
-      canonical: `/${locale}/shipping`,
-      languages: { en: "/en/shipping", ar: "/ar/shipping" },
-    },
-  };
+  });
 }
 
 export default async function ShippingPage({

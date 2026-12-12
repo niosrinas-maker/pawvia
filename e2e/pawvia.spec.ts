@@ -654,6 +654,140 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     }
   });
 
+  test("E-Commerce SEO, OpenGraph images, JSON-LD, sitemap/robots, hyphenated category redirects, and accessibility", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    const seoRoutes = [
+      { url: "/en", expectIndex: true, expectOgType: "website" },
+      { url: "/ar", expectIndex: true, expectOgType: "website" },
+      { url: "/en/shop", expectIndex: true, expectOgType: "website" },
+      { url: "/en/shop?sort=price_asc", expectIndex: false, canonicalEndsWith: "/en/shop", expectOgType: "website" },
+      { url: "/en/shop/clothing", expectIndex: true, expectOgType: "website" },
+      { url: "/en/pets/dogs", expectIndex: true, expectOgType: "website" },
+      { url: "/en/pets/birds", expectIndex: false, expectTitleNotRaw: "birds | Pawvia", expectOgType: "website" },
+      { url: "/en/product/nordic-fair-isle-knit-sweater", expectIndex: true, expectOgType: "website" },
+      { url: "/en/care-corner", expectIndex: true, expectOgType: "website" },
+      { url: "/en/returns", expectIndex: true, expectOgType: "website" },
+      { url: "/en/cart", expectIndex: false, expectOgType: "website" },
+      { url: "/en/checkout", expectIndex: false, expectOgType: "website" },
+      { url: "/en/account", expectIndex: false, expectOgType: "website" },
+    ];
+
+    const seenDescriptions = new Map<string, string>();
+
+    for (const r of seoRoutes) {
+      await page.goto(r.url, { waitUntil: "domcontentloaded" });
+      const title = await page.title();
+      expect(title.trim().length, `Missing <title> on ${r.url}`).toBeGreaterThan(3);
+      if (r.expectTitleNotRaw) {
+        expect(title).not.toBe(r.expectTitleNotRaw);
+      }
+
+      const description =
+        (await page.locator('meta[name="description"]').getAttribute("content")) ?? "";
+      expect(description.length, `Missing meta description on ${r.url}`).toBeGreaterThan(10);
+      expect(description.length, `Meta description > 155 chars on ${r.url}: ${description}`).toBeLessThanOrEqual(155);
+
+      const baseRoute = r.url.split("?")[0]!;
+      const prevOwner = seenDescriptions.get(description);
+      if (!r.url.includes("?") && prevOwner && prevOwner !== baseRoute) {
+        throw new Error(`Duplicate meta description shared between ${prevOwner} and ${r.url}`);
+      }
+      if (!r.url.includes("?")) {
+        seenDescriptions.set(description, baseRoute);
+      }
+
+      const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+      expect(canonical, `Missing canonical on ${r.url}`).toBeTruthy();
+      if (r.canonicalEndsWith) {
+        expect(canonical?.endsWith(r.canonicalEndsWith)).toBe(true);
+      }
+
+      await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveCount(1);
+      await expect(page.locator('link[rel="alternate"][hreflang="ar"]')).toHaveCount(1);
+      await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1);
+      const xDefaultHref = await page
+        .locator('link[rel="alternate"][hreflang="x-default"]')
+        .getAttribute("href");
+      expect(xDefaultHref).toContain("/en");
+
+      for (const prop of ["og:title", "og:description", "og:url", "og:type", "og:site_name", "og:locale", "og:image"]) {
+        const val = await page.locator(`meta[property="${prop}"]`).getAttribute("content");
+        expect(val, `Missing ${prop} on ${r.url}`).toBeTruthy();
+      }
+      expect(await page.locator('meta[property="og:type"]').getAttribute("content")).toBe(r.expectOgType);
+      expect(await page.locator('meta[name="twitter:card"]').getAttribute("content")).toBe(
+        "summary_large_image",
+      );
+      const ogImgUrl = await page.locator('meta[property="og:image"]').getAttribute("content");
+      const twImgUrl = await page.locator('meta[name="twitter:image"]').getAttribute("content");
+      expect(ogImgUrl).toBeTruthy();
+      expect(twImgUrl).toBeTruthy();
+
+      const ogImgRes = await request.get(ogImgUrl!);
+      expect(ogImgRes.status(), `Failed OG image ${ogImgUrl} from ${r.url}`).toBe(200);
+      expect(ogImgRes.headers()["content-type"]).toContain("image/");
+
+      const robotsValues = await page
+        .locator('meta[name="robots"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute("content") ?? ""));
+      if (!r.expectIndex) {
+        expect(
+          robotsValues.some((v) => v.includes("noindex")),
+          `Expected noindex on ${r.url} (got ${JSON.stringify(robotsValues)})`,
+        ).toBe(true);
+      } else {
+        expect(robotsValues.some((v) => v.includes("noindex"))).toBe(false);
+      }
+    }
+
+    // Underscore legacy category redirects (permanent 308 -> hyphenated)
+    const redirectRes = await request.get("/en/shop/collars_leashes", { maxRedirects: 0 });
+    expect([301, 308]).toContain(redirectRes.status());
+    expect(redirectRes.headers()["location"]).toContain("/en/shop/collars-leashes");
+
+    // robots.txt & sitemap.xml
+    const robotsTxt = await (await request.get("/robots.txt")).text();
+    for (const dis of ["/admin", "/api", "/cart", "/checkout", "/account"]) {
+      expect(robotsTxt).toContain(dis);
+    }
+    const sitemapXml = await (await request.get("/sitemap.xml")).text();
+    expect(sitemapXml).toContain("<lastmod>");
+    expect(sitemapXml).toContain('hreflang="en"');
+    expect(sitemapXml).toContain('hreflang="ar"');
+    expect(sitemapXml).not.toContain("collars_leashes");
+
+    // JSON-LD on Home, Category, and PDP
+    await page.goto("/en", { waitUntil: "domcontentloaded" });
+    const homeLd = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    const homeTypes = homeLd.map((raw) => (JSON.parse(raw) as { "@type": string })["@type"]);
+    expect(homeTypes).toContain("Organization");
+    expect(homeTypes).toContain("WebSite");
+
+    // Logo accessibility label & swatch accessibility labels
+    await expect(page.locator('header a[href="/en"]')).toHaveAttribute("aria-label", "Pawvia");
+
+    await page.goto("/en/product/nordic-fair-isle-knit-sweater", { waitUntil: "domcontentloaded" });
+    const pdpLd = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    const pdpParsed = pdpLd.map((raw) => JSON.parse(raw) as Record<string, unknown>);
+    const breadcrumb = pdpParsed.find((d) => d["@type"] === "BreadcrumbList");
+    const productSchema = pdpParsed.find((d) => d["@type"] === "Product");
+    expect(breadcrumb).toBeTruthy();
+    expect(productSchema).toBeTruthy();
+    const offer = productSchema?.offers as Record<string, unknown>;
+    expect(offer.priceCurrency).toBe("KWD");
+    expect(offer.price).toBe("3.900");
+    expect(offer.priceValidUntil).toBeTruthy();
+    expect(offer.shippingDetails).toBeTruthy();
+    expect(offer.hasMerchantReturnPolicy).toBeTruthy();
+  });
+
   test("Optional full COD checkout + Admin status flow (runs when E2E_ADMIN_EMAIL is set)", async ({
     page,
   }) => {

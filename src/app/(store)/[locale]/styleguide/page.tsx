@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { buildStoreMetadata } from "@/lib/seo";
 import { StyleguideClient } from "@/components/styleguide/StyleguideClient";
 
 export async function generateMetadata({
@@ -8,16 +9,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "دليل التصميم" : "Styleguide",
-    alternates: {
-      canonical: `/${locale}/styleguide`,
-      languages: {
-        en: "/en/styleguide",
-        ar: "/ar/styleguide",
-      },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/styleguide",
+    title: tMeta("styleguideTitle"),
+    description: tMeta("styleguideDescription"),
+    robots: { index: false, follow: false },
+  });
 }
 
 export default async function StyleguidePage({

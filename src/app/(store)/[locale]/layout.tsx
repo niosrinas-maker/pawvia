@@ -5,9 +5,10 @@ import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { Cairo, Fredoka, Nunito, Pacifico, Tajawal } from "next/font/google";
 import { routing } from "@/i18n/routing";
-import { BRAND_NAME_AR } from "@/lib/config";
+import { BRAND_NAME_AR, STORE_CONFIG } from "@/lib/config";
 import { validatePublicEnv } from "@/lib/env";
 import { isLivePaymentConfigured } from "@/lib/payments";
+import { getSiteUrl } from "@/lib/seo";
 import { getActiveBanner } from "@/lib/supabase/banners";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
@@ -66,24 +67,42 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const isArabic = locale === "ar";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = getSiteUrl();
+  const siteName = isArabic ? BRAND_NAME_AR : STORE_CONFIG.brandName;
+  const defaultTitle = isArabic
+    ? `${BRAND_NAME_AR} الكويت | حيوانات أليفة سعيدة ♥ وأنتم أسعد`
+    : "Pawvia Kuwait | Happy Pets ♥ Happier You";
+  const defaultDescription = isArabic
+    ? `متجر ${BRAND_NAME_AR} لإكسسوارات وملابس الحيوانات الأليفة في الكويت.`
+    : "Pawvia boutique pet accessories, winter knitwear & more, delivered across Kuwait.";
 
   return {
     metadataBase: new URL(siteUrl),
     title: {
-      default: isArabic
-        ? `${BRAND_NAME_AR} | حيوانات أليفة سعيدة ♥ وأنتم أسعد`
-        : "Pawvia | Happy Pets ♥ Happier You",
+      default: defaultTitle,
       template: isArabic ? `%s | ${BRAND_NAME_AR}` : "%s | Pawvia",
     },
-    description: isArabic
-      ? `متجر ${BRAND_NAME_AR} لإكسسوارات وملابس الحيوانات الأليفة في الكويت.`
-      : "Pawvia boutique pet accessories, winter knitwear & more, delivered across Kuwait.",
+    description: defaultDescription,
+    openGraph: {
+      type: "website",
+      siteName,
+      locale: isArabic ? "ar_KW" : "en_KW",
+      alternateLocale: [isArabic ? "en_KW" : "ar_KW"],
+      title: defaultTitle,
+      description: defaultDescription,
+      url: `/${locale}`,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: defaultTitle,
+      description: defaultDescription,
+    },
     alternates: {
       canonical: `/${locale}`,
       languages: {
         en: "/en",
         ar: "/ar",
+        "x-default": "/en",
       },
     },
   };

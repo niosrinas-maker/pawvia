@@ -1,6 +1,7 @@
 import { Shirt, Ribbon, Bone, Utensils, BedDouble, Sparkles, ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { categoryToUrlSlug } from "@/lib/config";
 import type { ProductCategory } from "@/types/db";
 
 const CATEGORIES = [
@@ -45,7 +46,7 @@ export function CategoryGrid({
         {visibleCategories.map(({ key, icon: Icon, accent }) => (
           <Link
             key={key}
-            href={`/shop/${key}`}
+            href={`/shop/${categoryToUrlSlug(key)}`}
             className="group flex flex-col items-center justify-between gap-3 rounded-[24px] border border-chocolate/8 bg-white p-5 text-center shadow-paw-soft transition-all duration-200 hover:-translate-y-1 hover:shadow-paw-card"
           >
             <span

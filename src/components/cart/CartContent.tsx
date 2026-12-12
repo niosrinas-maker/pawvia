@@ -219,6 +219,7 @@ export function CartContent({
                 <Link
                   href={`/product/${item.slug}`}
                   onClick={onNavigate}
+                  aria-label={name}
                   className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-peach/60"
                 >
                   {item.imageUrl ? (

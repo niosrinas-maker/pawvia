@@ -6,6 +6,7 @@ import { Heart, ShoppingBag } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
+import { localizeColorName } from "@/lib/format/colors";
 import { resolveImageUrl } from "@/lib/images";
 import { getCategoryVariantSchema } from "@/lib/variants";
 import { useShopStore } from "@/store/shop";
@@ -179,7 +180,7 @@ export function ProductCard({
                   >
                     <CroppedImage
                       entry={lifestyleHover}
-                      alt={name}
+                      alt={isArabic ? `${name} على الحيوان الأليف` : `${name} worn by pet`}
                       sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 280px"
                     />
                   </div>
@@ -238,16 +239,19 @@ export function ProductCard({
               )}
               {uniqueColors.length > 0 && (
                 <div className="flex items-center gap-1">
-                  {uniqueColors.map((v) => (
-                    <Swatch
-                      key={v.id}
-                      colorHex={v.color_hex}
-                      label={v.color_name}
-                      size="sm"
-                      selected={selectedColor === v.color_hex}
-                      onClick={() => setSelectedColor(v.color_hex)}
-                    />
-                  ))}
+                  {uniqueColors.map((v) => {
+                    const colorLabel = localizeColorName(v.color_name, locale);
+                    return (
+                      <Swatch
+                        key={v.id}
+                        colorHex={v.color_hex}
+                        label={isArabic ? `اختيار اللون: ${colorLabel}` : `Select color: ${colorLabel}`}
+                        size="sm"
+                        selected={selectedColor === v.color_hex}
+                        onClick={() => setSelectedColor(v.color_hex)}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -332,18 +336,22 @@ export function ProductCard({
           {uniqueColors.length > 0 && (
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
-                {t("colorLabel")}: {chosenVariant?.color_name ?? ""}
+                {t("colorLabel")}:{" "}
+                {chosenVariant ? localizeColorName(chosenVariant.color_name, locale) : ""}
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
-                {uniqueColors.map((v) => (
-                  <Swatch
-                    key={v.id}
-                    colorHex={v.color_hex}
-                    label={v.color_name}
-                    selected={selectedColor === v.color_hex}
-                    onClick={() => setSelectedColor(v.color_hex)}
-                  />
-                ))}
+                {uniqueColors.map((v) => {
+                  const colorLabel = localizeColorName(v.color_name, locale);
+                  return (
+                    <Swatch
+                      key={v.id}
+                      colorHex={v.color_hex}
+                      label={isArabic ? `اختيار اللون: ${colorLabel}` : `Select color: ${colorLabel}`}
+                      selected={selectedColor === v.color_hex}
+                      onClick={() => setSelectedColor(v.color_hex)}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}

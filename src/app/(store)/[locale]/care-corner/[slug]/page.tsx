@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { renderSafeMarkdown } from "@/lib/markdown";
+import { buildStoreMetadata, getSiteUrl, serializeJsonLd } from "@/lib/seo";
 import { getCareArticleBySlug } from "@/lib/supabase/care";
 import { ProductCard } from "@/components/ui/ProductCard";
 
@@ -16,20 +17,40 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale, slug } = await params;
   const article = await getCareArticleBySlug(slug);
-  if (!article) return { title: "Article Not Found" };
+  if (!article) {
+    return buildStoreMetadata({
+      locale,
+      path: `/care-corner/${slug}`,
+      title: locale === "ar" ? "المقال غير موجود" : "Article Not Found",
+      description:
+        locale === "ar"
+          ? "لم يتم العثور على هذا المقال في ركن العناية."
+          : "This Care Corner article could not be found at Pawvia Kuwait.",
+      robots: { index: false, follow: true },
+    });
+  }
 
   const isArabic = locale === "ar";
-  return {
-    title: isArabic ? article.title_ar : article.title_en,
-    description: isArabic ? article.excerpt_ar : article.excerpt_en,
-    alternates: {
-      canonical: `/${locale}/care-corner/${slug}`,
-      languages: {
-        en: `/en/care-corner/${slug}`,
-        ar: `/ar/care-corner/${slug}`,
-      },
-    },
-  };
+  const title = isArabic ? article.title_ar : article.title_en;
+  const description = isArabic ? article.excerpt_ar : article.excerpt_en;
+
+  return buildStoreMetadata({
+    locale,
+    path: `/care-corner/${slug}`,
+    title,
+    description,
+    ogType: "article",
+    publishedTime: article.published_at ?? article.created_at,
+    modifiedTime: article.updated_at,
+    ...(article.cover_url
+      ? {
+          explicitImage: {
+            url: article.cover_url,
+            alt: title,
+          },
+        }
+      : {}),
+  });
 }
 
 export default async function CareArticleDetailPage({
@@ -50,7 +71,7 @@ export default async function CareArticleDetailPage({
   const title = isArabic ? article.title_ar : article.title_en;
   const excerpt = isArabic ? article.excerpt_ar : article.excerpt_en;
   const body = isArabic ? article.body_ar : article.body_en;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = getSiteUrl();
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -67,7 +88,7 @@ export default async function CareArticleDetailPage({
     <main className="mx-auto max-w-5xl space-y-12 px-4 py-10 sm:px-6 lg:px-8 text-start">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       <article className="mx-auto max-w-3xl space-y-6 rounded-[28px] border border-chocolate/10 bg-white p-6 shadow-paw-card sm:p-10">

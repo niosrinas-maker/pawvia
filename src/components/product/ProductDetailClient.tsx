@@ -14,9 +14,10 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { STORE_CONFIG, type AppLocale } from "@/lib/config";
+import { categoryToUrlSlug, STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
 import { shouldShowDemoContent } from "@/lib/env";
+import { localizeColorName } from "@/lib/format/colors";
 import { formatKWD } from "@/lib/format/currency";
 import { resolveImageUrl } from "@/lib/images";
 import { roundKwd } from "@/lib/pricing";
@@ -281,7 +282,7 @@ export function ProductDetailClient({
           {tNav("home")}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180" aria-hidden="true" />
-        <Link href={`/shop/${product.category}`} className="hover:text-chocolate">
+        <Link href={`/shop/${categoryToUrlSlug(product.category)}`} className="hover:text-chocolate">
           {tNav(`categories.${product.category}`)}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180" aria-hidden="true" />
@@ -375,18 +376,23 @@ export function ProductDetailClient({
             <div>
               <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
                 {tProduct("colorLabel")}:{" "}
-                <span className="text-chocolate">{selectedVariant?.color_name ?? ""}</span>
+                <span className="text-chocolate">
+                  {selectedVariant ? localizeColorName(selectedVariant.color_name, locale) : ""}
+                </span>
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
-                {uniqueColors.map((v) => (
-                  <Swatch
-                    key={v.id}
-                    colorHex={v.color_hex}
-                    label={v.color_name}
-                    selected={selectedColor === v.color_hex}
-                    onClick={() => setSelectedColor(v.color_hex)}
-                  />
-                ))}
+                {uniqueColors.map((v) => {
+                  const colorLabel = localizeColorName(v.color_name, locale);
+                  return (
+                    <Swatch
+                      key={v.id}
+                      colorHex={v.color_hex}
+                      label={isArabic ? `اختيار اللون: ${colorLabel}` : `Select color: ${colorLabel}`}
+                      selected={selectedColor === v.color_hex}
+                      onClick={() => setSelectedColor(v.color_hex)}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}

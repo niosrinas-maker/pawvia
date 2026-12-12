@@ -1,89 +1,153 @@
 import type { MetadataRoute } from "next";
+import { categoryToUrlSlug } from "@/lib/config";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
-import { FALLBACK_CARE_ARTICLES } from "@/lib/supabase/care";
+import { getSiteUrl } from "@/lib/seo";
+import { getPublishedCareArticles } from "@/lib/supabase/care";
 import { PET_SLUG_TO_TYPE, VALID_CATEGORIES } from "@/lib/supabase/catalog";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { ProductWithVariants } from "@/types/db";
 
+function withAlternates(
+  siteUrl: string,
+  path: string,
+  locale: "en" | "ar",
+  opts: {
+    lastModified: Date;
+    changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
+    priority: number;
+  },
+): MetadataRoute.Sitemap[number] {
+  const normalized = path === "" ? "" : path.startsWith("/") ? path : `/${path}`;
+  return {
+    url: `${siteUrl}/${locale}${normalized}`,
+    lastModified: opts.lastModified,
+    changeFrequency: opts.changeFrequency,
+    priority: opts.priority,
+    alternates: {
+      languages: {
+        en: `${siteUrl}/en${normalized}`,
+        ar: `${siteUrl}/ar${normalized}`,
+      },
+    },
+  };
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = getSiteUrl();
   const locales = ["en", "ar"] as const;
   const petSlugs = ["dogs", "cats", "birds", "small-pets"] as const;
-  const counts = await getActiveCatalogCounts();
+  const [counts, articles] = await Promise.all([
+    getActiveCatalogCounts(),
+    getPublishedCareArticles(),
+  ]);
+  const fallbackModified = new Date("2026-12-01T00:00:00Z");
 
   const entries: MetadataRoute.Sitemap = [];
 
-  for (const locale of locales) {
-    entries.push(
-      { url: `${siteUrl}/${locale}`, changeFrequency: "daily", priority: 1.0 },
-      { url: `${siteUrl}/${locale}/shop`, changeFrequency: "daily", priority: 0.9 },
-      { url: `${siteUrl}/${locale}/size-guide`, changeFrequency: "monthly", priority: 0.7 },
-      { url: `${siteUrl}/${locale}/care-corner`, changeFrequency: "weekly", priority: 0.75 },
-      { url: `${siteUrl}/${locale}/vip`, changeFrequency: "monthly", priority: 0.7 },
-      { url: `${siteUrl}/${locale}/about`, changeFrequency: "monthly", priority: 0.6 },
-      { url: `${siteUrl}/${locale}/terms`, changeFrequency: "monthly", priority: 0.4 },
-      { url: `${siteUrl}/${locale}/privacy`, changeFrequency: "monthly", priority: 0.4 },
-      { url: `${siteUrl}/${locale}/returns`, changeFrequency: "monthly", priority: 0.5 },
-      { url: `${siteUrl}/${locale}/shipping`, changeFrequency: "monthly", priority: 0.5 },
-    );
+  const staticPaths: Array<{
+    path: string;
+    changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
+    priority: number;
+  }> = [
+    { path: "", changeFrequency: "daily", priority: 1.0 },
+    { path: "/shop", changeFrequency: "daily", priority: 0.9 },
+    { path: "/size-guide", changeFrequency: "monthly", priority: 0.7 },
+    { path: "/care-corner", changeFrequency: "weekly", priority: 0.75 },
+    { path: "/vip", changeFrequency: "monthly", priority: 0.7 },
+    { path: "/about", changeFrequency: "monthly", priority: 0.6 },
+    { path: "/terms", changeFrequency: "monthly", priority: 0.4 },
+    { path: "/privacy", changeFrequency: "monthly", priority: 0.4 },
+    { path: "/returns", changeFrequency: "monthly", priority: 0.5 },
+    { path: "/shipping", changeFrequency: "monthly", priority: 0.5 },
+  ];
 
-    for (const art of FALLBACK_CARE_ARTICLES) {
-      entries.push({
-        url: `${siteUrl}/${locale}/care-corner/${art.slug}`,
-        changeFrequency: "monthly",
-        priority: 0.7,
-      });
+  for (const locale of locales) {
+    for (const sp of staticPaths) {
+      entries.push(
+        withAlternates(siteUrl, sp.path, locale, {
+          lastModified: fallbackModified,
+          changeFrequency: sp.changeFrequency,
+          priority: sp.priority,
+        }),
+      );
+    }
+
+    for (const art of articles) {
+      const artModified = new Date(art.updated_at || art.published_at || art.created_at);
+      entries.push(
+        withAlternates(siteUrl, `/care-corner/${art.slug}`, locale, {
+          lastModified: Number.isNaN(artModified.getTime()) ? fallbackModified : artModified,
+          changeFrequency: "monthly",
+          priority: 0.7,
+        }),
+      );
     }
 
     for (const cat of VALID_CATEGORIES) {
       if ((counts.categories[cat] ?? 0) > 0) {
-        entries.push({
-          url: `${siteUrl}/${locale}/shop/${cat}`,
-          changeFrequency: "weekly",
-          priority: 0.8,
-        });
+        const catSlug = categoryToUrlSlug(cat);
+        entries.push(
+          withAlternates(siteUrl, `/shop/${catSlug}`, locale, {
+            lastModified: fallbackModified,
+            changeFrequency: "weekly",
+            priority: 0.8,
+          }),
+        );
       }
     }
 
     for (const pet of petSlugs) {
       const petType = PET_SLUG_TO_TYPE[pet];
       if (petType && (counts.pets[petType] ?? 0) > 0) {
-        entries.push({
-          url: `${siteUrl}/${locale}/pets/${pet}`,
-          changeFrequency: "weekly",
-          priority: 0.8,
-        });
+        entries.push(
+          withAlternates(siteUrl, `/pets/${pet}`, locale, {
+            lastModified: fallbackModified,
+            changeFrequency: "weekly",
+            priority: 0.8,
+          }),
+        );
       }
     }
   }
 
-  let productSlugs = filterLaunchProducts(DEMO_PRODUCTS).map((p) => p.slug);
+  let productRows = filterLaunchProducts(DEMO_PRODUCTS).map((p) => ({
+    slug: p.slug,
+    updatedAt: p.updated_at ? new Date(p.updated_at) : fallbackModified,
+  }));
+
   const supabase = createPublicServerClient();
   if (supabase) {
     try {
       const { data } = await supabase
         .from("products")
-        .select("slug, tags, images, is_active")
+        .select("slug, tags, images, is_active, updated_at")
         .eq("is_active", true);
       if (data && data.length > 0) {
-        productSlugs = filterLaunchProducts(data as unknown as ProductWithVariants[]).map(
-          (row) => row.slug,
-        );
+        const launchRows = filterLaunchProducts(data as unknown as ProductWithVariants[]);
+        productRows = launchRows.map((row) => {
+          const parsed = row.updated_at ? new Date(row.updated_at) : fallbackModified;
+          return {
+            slug: row.slug,
+            updatedAt: Number.isNaN(parsed.getTime()) ? fallbackModified : parsed,
+          };
+        });
       }
     } catch {
       // Keep demo slugs fallback
     }
   }
 
-  for (const slug of productSlugs) {
+  for (const row of productRows) {
     for (const locale of locales) {
-      entries.push({
-        url: `${siteUrl}/${locale}/product/${slug}`,
-        changeFrequency: "weekly",
-        priority: 0.85,
-      });
+      entries.push(
+        withAlternates(siteUrl, `/product/${row.slug}`, locale, {
+          lastModified: row.updatedAt,
+          changeFrequency: "weekly",
+          priority: 0.85,
+        }),
+      );
     }
   }
 

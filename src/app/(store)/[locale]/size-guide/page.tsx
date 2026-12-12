@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { buildStoreMetadata } from "@/lib/seo";
 import { SizeCalculator } from "@/components/product/SizeCalculator";
 
 export async function generateMetadata({
@@ -8,16 +9,13 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "دليل المقاسات الذكي" : "Smart Pet Size Guide",
-    alternates: {
-      canonical: `/${locale}/size-guide`,
-      languages: {
-        en: "/en/size-guide",
-        ar: "/ar/size-guide",
-      },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/size-guide",
+    title: tMeta("sizeGuideTitle"),
+    description: tMeta("sizeGuideDescription"),
+  });
 }
 
 export default async function SizeGuidePage({

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { urlSlugToCategory } from "@/lib/config";
+import { buildStoreMetadata } from "@/lib/seo";
 import {
   queryCatalogProducts,
   VALID_CATEGORIES,
@@ -16,21 +18,44 @@ function readSingle(sp: SearchParamsRecord, key: string): string | undefined {
   return Array.isArray(val) ? val[0] : val;
 }
 
+const SHOP_FILTER_KEYS = [
+  "category",
+  "pet",
+  "size",
+  "color",
+  "maxPrice",
+  "new",
+  "bestseller",
+  "sale",
+  "q",
+  "sort",
+] as const;
+
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<SearchParamsRecord>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const counts = await getActiveCatalogCounts();
-  return {
-    title: locale === "ar" ? "تسوق الكل" : "Shop All",
-    ...(counts.totalActive === 0 ? { robots: { index: false, follow: true } } : {}),
-    alternates: {
-      canonical: `/${locale}/shop`,
-      languages: { en: "/en/shop", ar: "/ar/shop" },
-    },
-  };
+  const sp = await searchParams;
+  const [tMeta, counts] = await Promise.all([
+    getTranslations({ locale, namespace: "meta" }),
+    getActiveCatalogCounts(),
+  ]);
+
+  const hasFilters = SHOP_FILTER_KEYS.some((key) => Boolean(readSingle(sp, key)));
+  const shouldNoindex = counts.totalActive === 0 || hasFilters;
+
+  return buildStoreMetadata({
+    locale,
+    path: "/shop",
+    title: tMeta("shopTitle"),
+    description: tMeta("shopDescription"),
+    canonicalPath: `/${locale}/shop`,
+    ...(shouldNoindex ? { robots: { index: false, follow: true } } : {}),
+  });
 }
 
 export default async function ShopPage({
@@ -46,9 +71,12 @@ export default async function ShopPage({
   const t = await getTranslations("catalog");
 
   const rawCategory = readSingle(sp, "category");
-  const category = VALID_CATEGORIES.includes(rawCategory as ProductCategory)
-    ? (rawCategory as ProductCategory)
-    : undefined;
+  const mappedCategory = urlSlugToCategory(rawCategory);
+  const category =
+    mappedCategory ??
+    (VALID_CATEGORIES.includes(rawCategory as ProductCategory)
+      ? (rawCategory as ProductCategory)
+      : undefined);
   const pet = readSingle(sp, "pet") as PetType | undefined;
   const size = readSingle(sp, "size") as ProductSize | undefined;
   const color = readSingle(sp, "color");

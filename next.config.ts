@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { LEGACY_UNDERSCORE_CATEGORY_SLUGS } from "./src/lib/config";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -32,6 +33,20 @@ if (supabaseHostname && !supabaseHostname.endsWith(".supabase.co")) {
 const nextConfig: NextConfig = {
   images: {
     remotePatterns,
+  },
+  async redirects() {
+    return LEGACY_UNDERSCORE_CATEGORY_SLUGS.flatMap(({ legacy, slug }) => [
+      {
+        source: `/shop/${legacy}`,
+        destination: `/shop/${slug}`,
+        permanent: true,
+      },
+      {
+        source: `/:locale(en|ar)/shop/${legacy}`,
+        destination: `/:locale/shop/${slug}`,
+        permanent: true,
+      },
+    ]);
   },
   turbopack: {
     rules: {

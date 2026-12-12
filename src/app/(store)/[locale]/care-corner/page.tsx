@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { buildStoreMetadata } from "@/lib/seo";
 import { getPublishedCareArticles } from "@/lib/supabase/care";
 import { CareCornerListClient } from "@/components/care/CareCornerListClient";
 
@@ -9,13 +10,13 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "ركن العناية" : "Care Corner",
-    alternates: {
-      canonical: `/${locale}/care-corner`,
-      languages: { en: "/en/care-corner", ar: "/ar/care-corner" },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/care-corner",
+    title: tMeta("careCornerTitle"),
+    description: tMeta("careCornerDescription"),
+  });
 }
 
 export default async function CareCornerPage({

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 import { getLegalMeta } from "@/lib/legal";
+import { buildStoreMetadata } from "@/lib/seo";
 import { LegalPageView } from "@/components/layout/LegalPageView";
 
 export async function generateMetadata({
@@ -10,14 +11,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const meta = getLegalMeta("returns", locale);
-  return {
+  return buildStoreMetadata({
+    locale,
+    path: "/returns",
     title: meta.title,
     description: meta.description,
-    alternates: {
-      canonical: `/${locale}/returns`,
-      languages: { en: "/en/returns", ar: "/ar/returns" },
-    },
-  };
+  });
 }
 
 export default async function ReturnsPage({

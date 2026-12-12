@@ -32,8 +32,7 @@ export function PawviaWordmark({ className, size = "md" }: PawviaWordmarkProps) 
       <svg
         viewBox="0 0 184 52"
         className={cn(heightClass, "w-auto text-chocolate")}
-        role="img"
-        aria-label="Pawvia"
+        aria-hidden="true"
       >
         {/* Stylized rounded 'P' with paw-print inside the counter */}
         <g transform="translate(4, 5)">

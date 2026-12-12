@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { buildStoreMetadata } from "@/lib/seo";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import type { PetProfileRow } from "@/types/db";
 import { PetsClient } from "@/components/account/PetsClient";
@@ -13,13 +14,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "ملفات حيواناتي الأليفة" : "My Pet Profiles",
-    alternates: {
-      canonical: `/${locale}/account/pets`,
-      languages: { en: "/en/account/pets", ar: "/ar/account/pets" },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/account/pets",
+    title: tMeta("petsProfileTitle"),
+    description: tMeta("petsProfileDescription"),
+    robots: { index: false, follow: false },
+  });
 }
 
 export default async function AccountPetsPage({

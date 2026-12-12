@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Instagram, MessageCircle, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { STORE_CONFIG, type AppLocale } from "@/lib/config";
+import { categoryToUrlSlug, STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { getInstagramUrl } from "@/lib/env";
 import { formatKWD } from "@/lib/format/currency";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -93,7 +93,7 @@ export function Footer({
                   href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Instagram"
+                  aria-label={locale === "ar" ? "إنستغرام بافيا" : "Pawvia Instagram"}
                   className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-chocolate shadow-paw-soft hover:bg-blush/40"
                 >
                   <Instagram className="h-4 w-4" aria-hidden="true" />
@@ -110,7 +110,7 @@ export function Footer({
             <ul className="mt-3.5 flex flex-col gap-2 text-sm text-chocolate-soft">
               {visibleCategories.map((cat) => (
                 <li key={cat}>
-                  <Link href={`/shop/${cat}`} className="hover:text-chocolate">
+                  <Link href={`/shop/${categoryToUrlSlug(cat)}`} className="hover:text-chocolate">
                     {tNav(`categories.${cat}`)}
                   </Link>
                 </li>

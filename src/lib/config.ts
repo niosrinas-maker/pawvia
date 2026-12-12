@@ -1,7 +1,50 @@
+import type { ProductCategory } from "@/types/db";
+
 /**
  * Arabic brand transliteration (switch between "بافيا" and "باوفيا" here after native Kuwaiti review).
  */
 export const BRAND_NAME_AR = "بافيا" as const;
+
+export const CATEGORY_TO_URL_SLUG = {
+  clothing: "clothing",
+  collars_leashes: "collars-leashes",
+  toys: "toys",
+  bowls_feeders: "bowls-feeders",
+  beds_grooming: "beds-grooming",
+  accessories: "accessories",
+} as const satisfies Record<ProductCategory, string>;
+
+export type CategoryUrlSlug = (typeof CATEGORY_TO_URL_SLUG)[ProductCategory];
+
+export const URL_SLUG_TO_CATEGORY: Record<string, ProductCategory> = {
+  clothing: "clothing",
+  "collars-leashes": "collars_leashes",
+  toys: "toys",
+  "bowls-feeders": "bowls_feeders",
+  "beds-grooming": "beds_grooming",
+  accessories: "accessories",
+};
+
+export const LEGACY_UNDERSCORE_CATEGORY_SLUGS: Array<{
+  legacy: ProductCategory;
+  slug: CategoryUrlSlug;
+}> = [
+  { legacy: "collars_leashes", slug: "collars-leashes" },
+  { legacy: "bowls_feeders", slug: "bowls-feeders" },
+  { legacy: "beds_grooming", slug: "beds-grooming" },
+];
+
+export function categoryToUrlSlug(category: ProductCategory): CategoryUrlSlug {
+  return CATEGORY_TO_URL_SLUG[category];
+}
+
+export function urlSlugToCategory(slug: string | undefined | null): ProductCategory | null {
+  if (!slug) return null;
+  if (slug in URL_SLUG_TO_CATEGORY) {
+    return URL_SLUG_TO_CATEGORY[slug];
+  }
+  return null;
+}
 
 export interface GovernorateEta {
   id: "asimah" | "hawalli" | "farwaniya" | "mubarak" | "ahmadi" | "jahra";

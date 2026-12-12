@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { isLivePaymentConfigured } from "@/lib/payments";
+import { buildHomeJsonLd, buildStoreMetadata, serializeJsonLd } from "@/lib/seo";
 import { getActiveBanner } from "@/lib/supabase/banners";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { getFeaturedProducts } from "@/lib/supabase/products";
@@ -19,15 +20,15 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    alternates: {
-      canonical: `/${locale}`,
-      languages: {
-        en: "/en",
-        ar: "/ar",
-      },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+
+  return buildStoreMetadata({
+    locale,
+    path: "",
+    title: { absolute: tMeta("homeTitle") },
+    description: tMeta("homeDescription"),
+    usesColocatedOgImage: true,
+  });
 }
 
 export default async function HomePage({
@@ -45,9 +46,17 @@ export default async function HomePage({
   ]);
 
   const livePaymentsEnabled = isLivePaymentConfigured();
+  const homeJsonLd = buildHomeJsonLd(locale);
 
   return (
     <main>
+      {homeJsonLd.map((schema, idx) => (
+        <script
+          key={idx}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
+        />
+      ))}
       <HeroSection locale={locale} />
       <TrustBar locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
       <CategoryGrid counts={counts.categories} />

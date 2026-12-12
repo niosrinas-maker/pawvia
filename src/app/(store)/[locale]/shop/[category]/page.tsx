@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { queryCatalogProducts, VALID_CATEGORIES, type CatalogSort } from "@/lib/supabase/catalog";
+import { categoryToUrlSlug, urlSlugToCategory } from "@/lib/config";
+import {
+  buildBreadcrumbJsonLd,
+  buildStoreMetadata,
+  getSiteUrl,
+  serializeJsonLd,
+} from "@/lib/seo";
+import { queryCatalogProducts, type CatalogSort } from "@/lib/supabase/catalog";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
-import type { PetType, ProductCategory, ProductSize } from "@/types/db";
+import type { PetType, ProductSize } from "@/types/db";
 import { CatalogClient } from "@/components/product/CatalogClient";
 
 type SearchParamsRecord = Record<string, string | string[] | undefined>;
@@ -13,25 +20,61 @@ function readSingle(sp: SearchParamsRecord, key: string): string | undefined {
   return Array.isArray(val) ? val[0] : val;
 }
 
+const CATEGORY_FILTER_KEYS = [
+  "pet",
+  "size",
+  "color",
+  "maxPrice",
+  "new",
+  "bestseller",
+  "sale",
+  "q",
+  "sort",
+] as const;
+
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; category: string }>;
+  searchParams: Promise<SearchParamsRecord>;
 }): Promise<Metadata> {
   const { locale, category } = await params;
-  const counts = await getActiveCatalogCounts();
-  const isEmpty = (counts.categories[category as ProductCategory] ?? 0) === 0;
-  return {
-    title: category.replace(/_/g, " "),
-    ...(isEmpty ? { robots: { index: false, follow: true } } : {}),
-    alternates: {
-      canonical: `/${locale}/shop/${category}`,
-      languages: {
-        en: `/en/shop/${category}`,
-        ar: `/ar/shop/${category}`,
-      },
-    },
-  };
+  const sp = await searchParams;
+  const typedCategory = urlSlugToCategory(category);
+  if (!typedCategory) {
+    return buildStoreMetadata({
+      locale,
+      path: "/shop",
+      title: locale === "ar" ? "الفئة غير موجودة" : "Category Not Found",
+      description:
+        locale === "ar"
+          ? "لم يتم العثور على هذه الفئة في متجر بافيا."
+          : "This product category could not be found at Pawvia Kuwait.",
+      robots: { index: false, follow: true },
+    });
+  }
+
+  const [tNav, counts] = await Promise.all([
+    getTranslations({ locale, namespace: "nav" }),
+    getActiveCatalogCounts(),
+  ]);
+
+  const categorySlug = categoryToUrlSlug(typedCategory);
+  const categoryTitle = tNav(`categories.${typedCategory}`);
+  const categoryDesc = tNav(`categoryDesc.${typedCategory}`);
+  const isEmpty = (counts.categories[typedCategory] ?? 0) === 0;
+  const hasFilters = CATEGORY_FILTER_KEYS.some((key) => Boolean(readSingle(sp, key)));
+
+  return buildStoreMetadata({
+    locale,
+    path: `/shop/${categorySlug}`,
+    title: categoryTitle,
+    description: categoryDesc,
+    canonicalPath: `/${locale}/shop/${categorySlug}`,
+    usesColocatedOgImage: true,
+    ...(isEmpty || hasFilters ? { robots: { index: false, follow: true } } : {}),
+  });
 }
 
 export default async function ShopCategoryPage({
@@ -42,7 +85,8 @@ export default async function ShopCategoryPage({
   searchParams: Promise<SearchParamsRecord>;
 }) {
   const { locale, category } = await params;
-  if (!VALID_CATEGORIES.includes(category as ProductCategory)) {
+  const typedCategory = urlSlugToCategory(category);
+  if (!typedCategory) {
     notFound();
   }
 
@@ -51,7 +95,6 @@ export default async function ShopCategoryPage({
   const t = await getTranslations("catalog");
   const tNav = await getTranslations("nav");
 
-  const typedCategory = category as ProductCategory;
   const pet = readSingle(sp, "pet") as PetType | undefined;
   const size = readSingle(sp, "size") as ProductSize | undefined;
   const color = readSingle(sp, "color");
@@ -81,26 +124,41 @@ export default async function ShopCategoryPage({
     getActiveCatalogCounts(),
   ]);
 
+  const categorySlug = categoryToUrlSlug(typedCategory);
+  const categoryTitle = tNav(`categories.${typedCategory}`);
+  const siteUrl = getSiteUrl();
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: tNav("home"), url: `${siteUrl}/${locale}` },
+    { name: tNav("shopAll"), url: `${siteUrl}/${locale}/shop` },
+    { name: categoryTitle, url: `${siteUrl}/${locale}/shop/${categorySlug}` },
+  ]);
+
   return (
-    <CatalogClient
-      locale={locale}
-      title={tNav(`categories.${typedCategory}`)}
-      subtitle={t("shopSubtitle")}
-      initialResult={initialResult}
-      counts={counts}
-      initialParams={{
-        category: typedCategory,
-        pet,
-        size,
-        color,
-        maxPrice,
-        onlyNew,
-        onlyBestSeller,
-        onlySale,
-        q,
-        sort,
-      }}
-      lockedCategory={typedCategory}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
+      <CatalogClient
+        locale={locale}
+        title={categoryTitle}
+        subtitle={tNav(`categoryDesc.${typedCategory}`) || t("shopSubtitle")}
+        initialResult={initialResult}
+        counts={counts}
+        initialParams={{
+          category: typedCategory,
+          pet,
+          size,
+          color,
+          maxPrice,
+          onlyNew,
+          onlyBestSeller,
+          onlySale,
+          q,
+          sort,
+        }}
+        lockedCategory={typedCategory}
+      />
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { buildStoreMetadata } from "@/lib/seo";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import type { OrderRow, PetProfileRow } from "@/types/db";
 import { AccountClient } from "@/components/account/AccountClient";
@@ -12,13 +13,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "حسابي" : "My Account",
-    alternates: {
-      canonical: `/${locale}/account`,
-      languages: { en: "/en/account", ar: "/ar/account" },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/account",
+    title: tMeta("accountTitle"),
+    description: tMeta("accountDescription"),
+    robots: { index: false, follow: false },
+  });
 }
 
 export default async function AccountPage({

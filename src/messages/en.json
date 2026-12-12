@@ -52,6 +52,14 @@
       "beds_grooming": "Beds & Grooming",
       "accessories": "More Accessories"
     },
+    "categoryDesc": {
+      "clothing": "Shop cozy knit sweaters and plush winter coats for dogs and cats in Kuwait with smart sizing and fast delivery.",
+      "collars_leashes": "Shop durable pet collars, padded harnesses, and leashes delivered across Kuwait.",
+      "toys": "Shop playful chew toys, plush bones, and interactive pet toys delivered across Kuwait.",
+      "bowls_feeders": "Shop ceramic bowls and elevated pet feeders delivered across Kuwait.",
+      "beds_grooming": "Shop cozy pet beds and gentle grooming essentials delivered across Kuwait.",
+      "accessories": "Shop boutique everyday pet accessories with KWD pricing and fast Kuwait delivery."
+    },
     "searchAria": "Search products",
     "wishlistAria": "Wishlist",
     "cartAria": "Shopping cart",
@@ -526,5 +534,33 @@
     "licenceLabel": "Kuwait Commercial Licence",
     "policiesTitle": "Delivery & Size Exchange Promise",
     "returnsCta": "Read Returns & Size Exchanges"
+  },
+  "meta": {
+    "homeTitle": "Pawvia Kuwait | Happy Pets ♥ Happier You",
+    "homeDescription": "Boutique pet clothing, winter knitwear, collars, and accessories in Kuwait with KWD pricing and same-day or next-day delivery.",
+    "shopTitle": "Shop All Pet Accessories",
+    "shopDescription": "Browse boutique sweaters, plush coats, collars, toys, and essentials for pets in Kuwait with fast delivery and 7-day size exchanges.",
+    "careCornerTitle": "Pet Care Corner",
+    "careCornerDescription": "Bilingual Kuwait pet care guides for winter knitwear, summer paw protection, and accurate pet sizing.",
+    "sizeGuideTitle": "Smart Pet Size Guide",
+    "sizeGuideDescription": "Calculate your dog or cat's sweater or coat size from neck, chest, back length, or weight for Pawvia Kuwait.",
+    "vipTitle": "Pawvia VIP & Referrals",
+    "vipDescription": "Unlock VIP pet parent perks, referral store credit in KWD, and seasonal offers at Pawvia Kuwait.",
+    "searchTitle": "Search Products",
+    "searchDescription": "Search Pawvia Kuwait pet sweaters, hoodies, collars, and boutique accessories.",
+    "cartTitle": "Shopping Bag",
+    "cartDescription": "Review your Pawvia Kuwait shopping bag, apply promo codes, and proceed to delivery checkout.",
+    "checkoutTitle": "Kuwait Checkout",
+    "checkoutDescription": "Complete your Pawvia order with Kuwait governorate address details and fast local delivery.",
+    "checkoutMockTitle": "Payment Gateway Sandbox",
+    "checkoutResultTitle": "Payment Status",
+    "accountTitle": "My Account & Orders",
+    "accountDescription": "Manage your Pawvia Kuwait orders, pet size profiles, and referral store credit.",
+    "petsProfileTitle": "My Pet Profiles",
+    "petsProfileDescription": "Save your pets' measurements for personalized size recommendations at Pawvia Kuwait.",
+    "orderTitle": "Order {orderNumber}",
+    "orderDescription": "View your Pawvia Kuwait order summary and delivery estimate.",
+    "styleguideTitle": "Design System Styleguide",
+    "styleguideDescription": "Internal UI kit and bilingual RTL design token reference."
   }
 }

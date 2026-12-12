@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { buildStoreMetadata } from "@/lib/seo";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 
@@ -9,13 +10,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? "إتمام الطلب" : "Kuwait Checkout",
-    alternates: {
-      canonical: `/${locale}/checkout`,
-      languages: { en: "/en/checkout", ar: "/ar/checkout" },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/checkout",
+    title: tMeta("checkoutTitle"),
+    description: tMeta("checkoutDescription"),
+    robots: { index: false, follow: false },
+  });
 }
 
 export default async function CheckoutPage({

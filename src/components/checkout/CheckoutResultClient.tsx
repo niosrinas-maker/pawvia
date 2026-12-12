@@ -1,0 +1,112 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
+import { useShopStore } from "@/store/shop";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+
+function CheckoutResultInner() {
+  const t = useTranslations("checkout");
+  const locale = useLocale();
+  const sp = useSearchParams();
+  const clearCart = useShopStore((s) => s.clearCart);
+
+  const orderNumber = sp.get("order") ?? "";
+  const phone = sp.get("phone") ?? "";
+  const statusParam = sp.get("status") ?? "failed";
+  const isSuccess = statusParam === "success";
+
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (isSuccess) {
+      clearCart();
+    }
+  }, [isSuccess, clearCart]);
+
+  const handleRetryPayment = async () => {
+    if (!orderNumber) return;
+    setRetrying(true);
+    try {
+      const res = await fetch("/api/payments/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber,
+          phone,
+          paymentMethod: "knet",
+          locale,
+        }),
+      });
+      const data = (await res.json()) as { redirectUrl?: string };
+      if (data.redirectUrl) {
+        window.location.assign(data.redirectUrl);
+      }
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div className="rounded-[24px] border border-chocolate/15 bg-white p-8 text-center shadow-paw-elevated">
+      <div
+        className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
+          isSuccess ? "bg-success/15 text-success" : "bg-danger/10 text-danger"
+        }`}
+      >
+        {isSuccess ? (
+          <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+        ) : (
+          <AlertTriangle className="h-7 w-7" aria-hidden="true" />
+        )}
+      </div>
+
+      <h1 className="mt-4 font-display text-2xl font-bold text-chocolate">
+        {isSuccess ? t("resultSuccessTitle") : t("resultFailedTitle")}
+      </h1>
+      <p className="mt-2 text-sm text-chocolate-soft">
+        {isSuccess
+          ? t("resultSuccessBody", { orderNumber })
+          : t("resultFailedBody", { orderNumber })}
+      </p>
+
+      <div className="mt-7 flex flex-col gap-3">
+        {isSuccess ? (
+          <Link
+            href={`/orders/${encodeURIComponent(orderNumber)}?phone=${encodeURIComponent(phone)}`}
+            className="inline-flex h-12 items-center justify-center rounded-full bg-chocolate px-6 text-sm font-bold text-cream"
+          >
+            {t("viewConfirmation")}
+          </Link>
+        ) : (
+          <>
+            <Button variant="primary" size="lg" loading={retrying} onClick={handleRetryPayment}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>{t("retryPayment")}</span>
+            </Button>
+            <Link
+              href="/checkout"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-peach px-6 text-sm font-bold text-chocolate"
+            >
+              {t("backToCheckout")}
+            </Link>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CheckoutResultClient() {
+  return (
+    <main className="mx-auto max-w-lg px-4 py-14">
+      <Suspense fallback={<Skeleton className="h-80" />}>
+        <CheckoutResultInner />
+      </Suspense>
+    </main>
+  );
+}

@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { resolveImageUrl } from "@/lib/images";
 import { isLivePaymentConfigured } from "@/lib/payments";
+import { buildProductJsonLd, buildStoreMetadata, serializeJsonLd } from "@/lib/seo";
 import { getProductBySlug } from "@/lib/supabase/catalog";
 import { getProductRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient, createSessionServerClient } from "@/lib/supabase/server";
-import type { PetProfileRow, PetType, ProductSize, ReviewRow } from "@/types/db";
+import type { ImageEntry, PetProfileRow, PetType, ProductSize, ReviewRow } from "@/types/db";
 import { isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
 import { ProductDetailClient } from "@/components/product/ProductDetailClient";
 
@@ -36,32 +37,41 @@ export async function generateMetadata({
   const { locale, slug } = await params;
   const { product } = await getProductBySlug(slug);
   if (!product) {
-    return { title: "Product Not Found" };
+    return buildStoreMetadata({
+      locale,
+      path: `/product/${slug}`,
+      title: locale === "ar" ? "المنتج غير موجود" : "Product Not Found",
+      description:
+        locale === "ar"
+          ? "لم يتم العثور على هذا المنتج في متجر بافيا الكويت."
+          : "This product could not be found at Pawvia Kuwait.",
+      robots: { index: false, follow: true },
+    });
   }
 
   const isArabic = locale === "ar";
   const title = isArabic ? product.name_ar : product.name_en;
   const description = isArabic ? product.description_ar : product.description_en;
-  const imageUrl = isPlaceholderImageEntry(product.images.main)
-    ? "/brand/pawvia-logo.jpg"
-    : resolveImageUrl(product.images.main);
 
-  return {
+  return buildStoreMetadata({
+    locale,
+    path: `/product/${slug}`,
     title,
     description,
-    openGraph: {
-      title,
-      description,
-      images: [{ url: imageUrl }],
-    },
-    alternates: {
-      canonical: `/${locale}/product/${slug}`,
-      languages: {
-        en: `/en/product/${slug}`,
-        ar: `/ar/product/${slug}`,
-      },
-    },
-  };
+    usesColocatedOgImage: true,
+  });
+}
+
+function collectProductImageUrls(entries: Array<ImageEntry | undefined>): string[] {
+  const urls: string[] = [];
+  for (const entry of entries) {
+    if (!entry || isPlaceholderImageEntry(entry)) continue;
+    const url = resolveImageUrl(entry);
+    if (url && !urls.includes(url)) {
+      urls.push(url);
+    }
+  }
+  return urls.length > 0 ? urls : ["/brand/pawvia-logo.jpg"];
 }
 
 export default async function ProductDetailPage({
@@ -72,7 +82,11 @@ export default async function ProductDetailPage({
   const { locale, slug } = await params;
   setRequestLocale(locale);
 
-  const { product, bundlePartners, relatedProducts } = await getProductBySlug(slug);
+  const [{ product, bundlePartners, relatedProducts }, tNav] = await Promise.all([
+    getProductBySlug(slug),
+    getTranslations({ locale, namespace: "nav" }),
+  ]);
+
   if (!product) {
     notFound();
   }
@@ -120,7 +134,6 @@ export default async function ProductDetailPage({
     }
   }
 
-  // Single source of truth for ratings: SQL view product_rating_summary (avoid duplicate query if already attached)
   const ratingMap = product.rating_summary
     ? { [product.id]: product.rating_summary }
     : await getProductRatingSummaries([product.id]);
@@ -137,54 +150,32 @@ export default async function ProductDetailPage({
         }
       : null);
 
-  const isArabic = locale === "ar";
-  const name = isArabic ? product.name_ar : product.name_en;
-  const description = isArabic ? product.description_ar : product.description_en;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const effectivePrice =
-    typeof product.sale_price_kwd === "number" && product.sale_price_kwd < product.price_kwd
-      ? product.sale_price_kwd
-      : product.price_kwd;
+  const productImages = collectProductImageUrls([
+    product.images.main,
+    product.images.front,
+    product.images.side,
+    product.images.back,
+    ...(product.images.lifestyle ?? []),
+  ]);
 
-  const totalStock = (product.product_variants ?? []).reduce((s, v) => s + v.stock_qty, 0);
-  const imagePath = isPlaceholderImageEntry(product.images.main)
-    ? "/brand/pawvia-logo.jpg"
-    : resolveImageUrl(product.images.main);
-
-  const reviewCount = ratingSummary?.review_count ?? 0;
-  const avgRating = reviewCount >= 1 && ratingSummary ? ratingSummary.avg_rating : null;
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name,
-    description,
-    sku: product.sku,
-    image: imagePath.startsWith("http") ? imagePath : `${siteUrl}${imagePath}`,
-    ...(avgRating !== null && reviewCount >= 1
-      ? {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: avgRating,
-            reviewCount,
-          },
-        }
-      : {}),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "KWD",
-      price: effectivePrice.toFixed(3),
-      availability:
-        totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      url: `${siteUrl}/${locale}/product/${product.slug}`,
-    },
-  };
+  const { productJsonLd, breadcrumbJsonLd } = buildProductJsonLd({
+    product,
+    locale,
+    categoryLabel: tNav(`categories.${product.category}`),
+    images: productImages,
+    reviews,
+    ratingSummary,
+  });
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
       />
       <ProductDetailClient
         product={product}

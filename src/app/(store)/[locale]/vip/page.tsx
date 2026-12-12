@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Gift, Sparkles } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { BRAND_NAME_AR, STORE_CONFIG } from "@/lib/config";
+import { STORE_CONFIG } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import { buildStoreMetadata } from "@/lib/seo";
 import { VipReferralTeaser } from "@/components/home/VipReferralTeaser";
 
 export async function generateMetadata({
@@ -12,13 +13,13 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  return {
-    title: locale === "ar" ? `نادي ${BRAND_NAME_AR} VIP` : "Pawvia VIP & Referrals",
-    alternates: {
-      canonical: `/${locale}/vip`,
-      languages: { en: "/en/vip", ar: "/ar/vip" },
-    },
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  return buildStoreMetadata({
+    locale,
+    path: "/vip",
+    title: tMeta("vipTitle"),
+    description: tMeta("vipDescription"),
+  });
 }
 
 export default async function VipPage({

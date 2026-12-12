@@ -3,6 +3,7 @@ import { CheckCircle2, MessageCircle, Truck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { formatKWD } from "@/lib/format/currency";
+import { buildStoreMetadata } from "@/lib/seo";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 import type { OrderRow } from "@/types/db";
@@ -15,9 +16,15 @@ export async function generateMetadata({
   params: Promise<{ locale: string; orderNumber: string }>;
 }): Promise<Metadata> {
   const { locale, orderNumber } = await params;
-  return {
-    title: locale === "ar" ? `تأكيد الطلب ${orderNumber}` : `Order ${orderNumber}`,
-  };
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  const decoded = decodeURIComponent(orderNumber);
+  return buildStoreMetadata({
+    locale,
+    path: `/orders/${encodeURIComponent(decoded)}`,
+    title: tMeta("orderTitle", { orderNumber: decoded }),
+    description: tMeta("orderDescription"),
+    robots: { index: false, follow: false },
+  });
 }
 
 export default async function OrderConfirmationPage({

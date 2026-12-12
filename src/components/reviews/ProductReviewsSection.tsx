@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState, type FormEvent } from "react";
 import imageCompression from "browser-image-compression";
 import { CheckCircle2, Star, Upload } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { validateImageUpload } from "@/lib/admin/upload-validation";
 import type { ReviewRow } from "@/types/db";
@@ -26,6 +26,8 @@ export function ProductReviewsSection({
   isSignedIn,
 }: ProductReviewsSectionProps) {
   const t = useTranslations("reviews");
+  const locale = useLocale();
+  const isArabic = locale === "ar";
   const { toast } = useToast();
 
   const [reviews] = useState<ReviewRow[]>(initialReviews);
@@ -284,7 +286,15 @@ export function ProductReviewsSection({
                     >
                       <Image
                         src={url}
-                        alt={rev.pet_name ?? rev.author_name}
+                        alt={
+                          rev.pet_name
+                            ? isArabic
+                              ? `صورة ${rev.pet_name} من تقييم ${rev.author_name}`
+                              : `${rev.pet_name} photo reviewed by ${rev.author_name}`
+                            : isArabic
+                              ? `صورة تقييم من ${rev.author_name}`
+                              : `Customer review photo by ${rev.author_name}`
+                        }
                         fill
                         sizes="72px"
                         className="object-cover"

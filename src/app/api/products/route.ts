@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { urlSlugToCategory } from "@/lib/config";
 import { queryCatalogProducts, VALID_CATEGORIES, type CatalogSort } from "@/lib/supabase/catalog";
 import type { PetType, ProductCategory, ProductSize } from "@/types/db";
 
@@ -16,9 +17,11 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
 
   const rawCategory = sp.get("category") ?? undefined;
-  const category = VALID_CATEGORIES.includes(rawCategory as ProductCategory)
-    ? (rawCategory as ProductCategory)
-    : undefined;
+  const category =
+    urlSlugToCategory(rawCategory) ??
+    (VALID_CATEGORIES.includes(rawCategory as ProductCategory)
+      ? (rawCategory as ProductCategory)
+      : undefined);
 
   const rawPet = sp.get("pet") ?? undefined;
   const pet = VALID_PETS.includes(rawPet as PetType) ? (rawPet as PetType) : undefined;
