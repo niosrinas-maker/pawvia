@@ -37,6 +37,8 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - [`supabase/migrations/0008_mobile_lcp_and_crops.sql`](./supabase/migrations/0008_mobile_lcp_and_crops.sql) — updates seeded hero demo products to single-angle pre-cropped WebP derivatives under `public/demo/crops/`.
    - [`supabase/migrations/0009_arabic_copy_fixes.sql`](./supabase/migrations/0009_arabic_copy_fixes.sql) — updates seeded Arabic product names/descriptions per [`docs/AR_GLOSSARY.md`](./docs/AR_GLOSSARY.md).
    - [`supabase/migrations/0010_payments_and_order_hardening.sql`](./supabase/migrations/0010_payments_and_order_hardening.sql) — 15-minute `awaiting_payment` stock holds (`expires_at`, `release_expired_order_holds()`), random `public_token` order lookup + IP/phone rate limiting, `payment_events` raw webhook audit log, non-stackable & capped coupons + 35% global margin cap, COD 0.005 KWD rounding, and first-time COD helper.
+   - [`supabase/migrations/0011_reliable_stock_holds.sql`](./supabase/migrations/0011_reliable_stock_holds.sql) — idempotent `release_expired_holds()` (`service_role`/`postgres`-only `SECURITY DEFINER`), read-only `get_effective_variant_stock()` for PDP/catalog/cart lazy availability, lazy release inside `create_order()`, and guarded 5-minute `pg_cron` scheduling.
+   - **Enable `pg_cron` in Supabase**: In **Supabase Dashboard → Database → Extensions**, enable **`pg_cron`** before (or after re-running) `0011_reliable_stock_holds.sql` so expired 15-minute payment holds release every 5 minutes inside Postgres regardless of hosting cron limits.
 3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
    ```sql
    UPDATE auth.users
@@ -62,7 +64,7 @@ To go live with **Tap Payments** or **MyFatoorah**:
    - `TAP_SECRET_KEY=...` (or `MYFATOORAH_API_KEY=...`)
    - `PAYMENT_WEBHOOK_SECRET=...` (required — webhooks fail closed if missing)
    - `SUPABASE_SERVICE_ROLE_KEY=...` (used inside `/api/payments/webhook` and `/api/cron/release-expired-holds`)
-   - `CRON_SECRET=...` (used by `vercel.json` daily cron `0 3 * * *` on `/api/cron/release-expired-holds` to cancel expired unpaid 15-minute stock holds; Vercel Hobby-compatible, while Supabase `pg_cron` or `/admin` handles more frequent cleanup if enabled)
+   - `CRON_SECRET=...` (used by `vercel.json` daily backup cron `0 3 * * *` on `/api/cron/release-expired-holds`; primary 5-minute release runs via Supabase `pg_cron` + lazy release on PDP/cart/`create_order`)
    - Optional telemetry & COD OTP: `SENTRY_DSN`, `NEXT_PUBLIC_COD_OTP_ENABLED=true`, `NEXT_PUBLIC_COD_OTP_THRESHOLD_KWD=20`, `COD_OTP_PROVIDER=whatsapp|mock`, `COD_OTP_SECRET`.
 3. Register your webhook endpoint URL in your gateway dashboard:
    - `https://<your-domain>/api/payments/webhook`
@@ -103,6 +105,7 @@ Before announcing launch, verify and replace all placeholder values:
 ## 7. Deployment Notes (Vercel)
 
 1. Push the repository to GitHub/GitLab and import it in **Vercel** (Framework Preset: Next.js).
+   > **Vercel Plan Note (Hobby vs. Pro):** Vercel's **Hobby** tier is restricted to **non-commercial** use and limits cron schedules to once per day (`0 3 * * *` in `vercel.json` as a daily backup). For commercial launch on **Vercel Pro**, you may restore `vercel.json`'s `/api/cron/release-expired-holds` schedule back to `*/5 * * * *` alongside Supabase `pg_cron` and storefront lazy release.
 2. In **Vercel Project Settings → Environment Variables**, configure:
    - Public (`Production` + `Preview`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_WHATSAPP_NUMBER`, `NEXT_PUBLIC_SITE_URL` (e.g., `https://pawvia.kw`).
    - Server-only (`Production` only if keeping previews mocked): `PAYMENT_PROVIDER`, `TAP_SECRET_KEY` / `MYFATOORAH_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`.

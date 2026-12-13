@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Heart,
@@ -51,6 +51,7 @@ export function CartContent({
   const cart = useShopStore((s) => s.cart);
   const appliedCoupon = useShopStore((s) => s.appliedCoupon);
   const updateQuantity = useShopStore((s) => s.updateQuantity);
+  const syncVariantStock = useShopStore((s) => s.syncVariantStock);
   const removeFromCart = useShopStore((s) => s.removeFromCart);
   const toggleWishlist = useShopStore((s) => s.toggleWishlist);
   const setAppliedCoupon = useShopStore((s) => s.setAppliedCoupon);
@@ -60,6 +61,29 @@ export function CartContent({
   const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   const isArabic = locale === "ar";
+  const cartVariantKey = cart
+    .map((item) => item.variantId)
+    .filter((id): id is string => Boolean(id))
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    if (!cartVariantKey) return;
+    let active = true;
+    fetch(`/api/stock?variants=${encodeURIComponent(cartVariantKey)}`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { availability?: Record<string, number> } | null) => {
+        if (active && data?.availability) {
+          syncVariantStock(data.availability);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cartVariantKey, syncVariantStock]);
 
   const pricing = useMemo(
     () =>

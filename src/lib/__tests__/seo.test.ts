@@ -55,9 +55,17 @@ describe("SEO & Category URL Slug helpers", () => {
       "x-default": "/en/shop/clothing",
     });
     expect(meta.openGraph?.url).toBe("/ar/shop/clothing");
-    expect(meta.openGraph?.locale).toBe("ar_KW");
+    expect(meta.openGraph?.locale).toBe("ar_AR");
     expect(meta.openGraph?.siteName).toBe("بافيا");
     expect(meta.twitter?.title).toContain("بافيا");
+
+    const enMeta = buildStoreMetadata({
+      locale: "en",
+      path: "/shop/clothing",
+      title: "Clothing",
+      description: "Shop cozy pet sweaters in Kuwait.",
+    });
+    expect(enMeta.openGraph?.locale).toBe("en_US");
   });
 
   it("builds Organization + WebSite JSON-LD and Product + Offer + Return/Shipping JSON-LD without fake reviews", () => {

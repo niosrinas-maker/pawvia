@@ -22,9 +22,10 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
   test("EN & AR RTL cart, no preselected clothing size, WhatsApp prefill, and checkout rendering", async ({
     page,
   }) => {
-    // 1. Verify no preselected size on clothing, "Select a size" focus behavior, and no fake ratings/demo copy
+    // 1. Verify no preselected size on clothing, Color label displays default color name, and no fake ratings/demo copy
     await page.goto("/en/product/nordic-fair-isle-knit-sweater");
     await expect(page.getByRole("heading", { name: /Nordic Fair Isle Knit Sweater/i })).toBeVisible();
+    await expect(page.getByText(/Color:\s*Black/i)).toBeVisible();
     await expect(page.getByText(/Be the first to review/i)).toBeVisible();
     await expect(page.getByText(/Demo Catalog/i)).toHaveCount(0);
     await expect(page.getByText(/Demo item/i)).toHaveCount(0);
@@ -279,6 +280,14 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
       data: { orderNumber: "PV-FAKE", gatewayRef: "REF", outcome: "paid" },
     });
     expect([401, 503]).toContain(webhookRes.status());
+
+    // Cron route returns 401 when missing/invalid Authorization Bearer CRON_SECRET
+    const cronNoAuthRes = await request.get("/api/cron/release-expired-holds");
+    expect(cronNoAuthRes.status()).toBe(401);
+    const cronBadAuthRes = await request.get("/api/cron/release-expired-holds", {
+      headers: { Authorization: "Bearer invalid-cron-token" },
+    });
+    expect(cronBadAuthRes.status()).toBe(401);
 
     // 4. Security headers + Content-Security-Policy-Report-Only present on responses
     const homeHeadersRes = await request.get("/en");
@@ -803,6 +812,8 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
         expect(val, `Missing ${prop} on ${r.url}`).toBeTruthy();
       }
       expect(await page.locator('meta[property="og:type"]').getAttribute("content")).toBe(r.expectOgType);
+      const ogLocale = await page.locator('meta[property="og:locale"]').getAttribute("content");
+      expect(ogLocale).toBe(r.url.startsWith("/ar") ? "ar_AR" : "en_US");
       expect(await page.locator('meta[name="twitter:card"]').getAttribute("content")).toBe(
         "summary_large_image",
       );

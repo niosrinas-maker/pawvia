@@ -94,8 +94,8 @@ export function buildStoreMetadata(input: StoreMetadataInput): Metadata {
     description: clampedDescription,
     url: canonical,
     siteName,
-    locale: isArabic ? "ar_KW" : "en_KW",
-    alternateLocale: [isArabic ? "en_KW" : "ar_KW"],
+    locale: isArabic ? "ar_AR" : "en_US",
+    alternateLocale: [isArabic ? "en_US" : "ar_AR"],
     ...(fallbackImages ? { images: fallbackImages } : {}),
   };
 

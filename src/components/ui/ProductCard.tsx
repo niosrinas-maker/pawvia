@@ -110,6 +110,13 @@ export function ProductCard({
     new Map(variants.map((v) => [v.color_hex, v])).values(),
   ).slice(0, 5);
 
+  const selectedColorVariant =
+    availableSizesForColor[0] ??
+    uniqueColors.find((v) => v.color_hex === selectedColor) ??
+    defaultVariant ??
+    variants[0] ??
+    null;
+
   const chosenVariant: ProductVariantRow | null =
     availableSizesForColor.find((v) => v.size === selectedSize) ??
     (requiresExplicitSize
@@ -337,7 +344,7 @@ export function ProductCard({
             <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
                 {t("colorLabel")}:{" "}
-                {chosenVariant ? localizeColorName(chosenVariant.color_name, locale) : ""}
+                {selectedColorVariant ? localizeColorName(selectedColorVariant.color_name, locale) : ""}
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 {uniqueColors.map((v) => {

@@ -4,6 +4,7 @@ import { filterLaunchProducts } from "@/lib/demo-filter";
 import { shouldShowDemoContent } from "@/lib/env";
 import { attachRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient } from "@/lib/supabase/server";
+import { reconcileExpiredHoldsOnProducts } from "@/lib/supabase/stock";
 import type { PetType, ProductCategory, ProductSize, ProductWithVariants } from "@/types/db";
 
 export type CatalogSort = "featured" | "newest" | "price_asc" | "price_desc" | "best_sellers";
@@ -223,7 +224,12 @@ export async function queryCatalogProducts(
     ...filters,
     showDemo: filters.showDemo ?? shouldShowDemoContent(),
   };
-  return getCachedCatalogQuery(JSON.stringify(resolved));
+  const cached = await getCachedCatalogQuery(JSON.stringify(resolved));
+  if (cached.source !== "supabase") {
+    return cached;
+  }
+  const products = await reconcileExpiredHoldsOnProducts(cached.products);
+  return { ...cached, products };
 }
 
 async function fetchProductBySlugUncached(
@@ -333,5 +339,17 @@ export async function getProductBySlug(
   relatedProducts: ProductWithVariants[];
   source: "supabase" | "demo";
 }> {
-  return getCachedProductBySlug(slug, shouldShowDemoContent());
+  const cached = await getCachedProductBySlug(slug, shouldShowDemoContent());
+  if (cached.source !== "supabase" || !cached.product) {
+    return cached;
+  }
+
+  const combined = [cached.product, ...cached.bundlePartners, ...cached.relatedProducts];
+  const reconciled = await reconcileExpiredHoldsOnProducts(combined);
+  return {
+    product: reconciled[0] ?? cached.product,
+    bundlePartners: reconciled.slice(1, 1 + cached.bundlePartners.length),
+    relatedProducts: reconciled.slice(1 + cached.bundlePartners.length),
+    source: cached.source,
+  };
 }

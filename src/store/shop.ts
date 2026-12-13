@@ -38,6 +38,7 @@ interface ShopState {
   setPdpStickyBarVisible: (visible: boolean) => void;
   addToCart: (item: Omit<CartItem, "quantity">, qty?: number) => void;
   updateQuantity: (productId: string, variantId: string | null, qty: number) => void;
+  syncVariantStock: (availability: Record<string, number>) => void;
   removeFromCart: (productId: string, variantId: string | null) => void;
   toggleWishlist: (productId: string) => boolean;
   setAppliedCoupon: (coupon: CouponInput | null) => void;
@@ -98,6 +99,15 @@ export const useShopStore = create<ShopState>()(
             }),
           };
         }),
+      syncVariantStock: (availability) =>
+        set((state) => ({
+          cart: state.cart.map((entry) => {
+            if (!entry.variantId) return entry;
+            const liveMax = availability[entry.variantId];
+            if (typeof liveMax !== "number") return entry;
+            return { ...entry, maxStock: liveMax };
+          }),
+        })),
       removeFromCart: (productId, variantId) =>
         set((state) => ({
           cart: state.cart.filter(

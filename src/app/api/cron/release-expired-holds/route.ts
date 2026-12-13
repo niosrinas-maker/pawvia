@@ -6,15 +6,13 @@ import type { Database } from "@/types/db";
 
 async function handleCron(request: NextRequest): Promise<NextResponse> {
   const cronSecret = process.env.CRON_SECRET?.trim();
-  if (!cronSecret) {
-    return NextResponse.json(
-      { error: "CRON_SECRET is not configured." },
-      { status: 503 },
-    );
-  }
-
   const authHeader = request.headers.get("authorization")?.trim() ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+  if (!cronSecret || !token) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const tokBuf = Buffer.from(token);
   const expBuf = Buffer.from(cronSecret);
 
@@ -39,7 +37,13 @@ async function handleCron(request: NextRequest): Promise<NextResponse> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data, error } = await adminDb.rpc("release_expired_order_holds");
+  let { data, error } = await adminDb.rpc("release_expired_holds");
+  if (error?.code === "PGRST202") {
+    const legacy = await adminDb.rpc("release_expired_order_holds");
+    data = legacy.data;
+    error = legacy.error;
+  }
+
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

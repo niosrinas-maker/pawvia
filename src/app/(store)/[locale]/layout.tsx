@@ -88,8 +88,8 @@ export async function generateMetadata({
     openGraph: {
       type: "website",
       siteName,
-      locale: isArabic ? "ar_KW" : "en_KW",
-      alternateLocale: [isArabic ? "en_KW" : "ar_KW"],
+      locale: isArabic ? "ar_AR" : "en_US",
+      alternateLocale: [isArabic ? "en_US" : "ar_AR"],
       title: defaultTitle,
       description: defaultDescription,
       url: `/${locale}`,

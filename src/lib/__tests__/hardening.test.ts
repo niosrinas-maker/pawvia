@@ -16,15 +16,23 @@ import {
   calculateOrderTotals,
   roundCodTotalKwd,
 } from "@/lib/pricing";
+import { computeEffectiveVariantStock } from "@/lib/supabase/stock";
 import { checkMemoryRateLimit, clearMemoryRateLimits, normalizeKuwaitPhone } from "@/lib/rate-limit";
 
 const mockGetUser = vi.fn();
+const mockAdminRpc = vi.fn();
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({
     auth: {
       getUser: mockGetUser,
     },
+  }),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    rpc: mockAdminRpc,
   }),
 }));
 
@@ -351,5 +359,145 @@ describe("COD OTP, Rate Limits & PII-free telemetry", () => {
     expect(serialized).toContain("insufficient_stock");
     expect(serialized).not.toMatch(/55123456|sarah|@/);
     errSpy.mockRestore();
+  });
+});
+
+describe("Reliable Stock-Hold Release: cron auth (401/200) & lazy expiry recovery", () => {
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const origCronSecret = mutableEnv.CRON_SECRET;
+  const origServiceKey = mutableEnv.SUPABASE_SERVICE_ROLE_KEY;
+  const origUrl = mutableEnv.NEXT_PUBLIC_SUPABASE_URL;
+  const origKey = mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const origWa = mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER;
+
+  afterEach(() => {
+    mutableEnv.CRON_SECRET = origCronSecret;
+    mutableEnv.SUPABASE_SERVICE_ROLE_KEY = origServiceKey;
+    mutableEnv.NEXT_PUBLIC_SUPABASE_URL = origUrl;
+    mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = origKey;
+    mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER = origWa;
+    mockAdminRpc.mockReset();
+  });
+
+  it("returns 401 without valid Bearer CRON_SECRET and 200 when authorized", async () => {
+    mutableEnv.CRON_SECRET = "test-cron-secret-value";
+    mutableEnv.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
+    mutableEnv.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key-minimum-twenty-chars-long";
+    mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER = "96555123456";
+
+    const { GET } = await import("@/app/api/cron/release-expired-holds/route");
+
+    // 1. Missing Authorization header -> 401
+    const noHeaderRes = await GET(
+      new NextRequest("http://localhost:3000/api/cron/release-expired-holds"),
+    );
+    expect(noHeaderRes.status).toBe(401);
+
+    // 2. Wrong Bearer token -> 401
+    const wrongHeaderRes = await GET(
+      new NextRequest("http://localhost:3000/api/cron/release-expired-holds", {
+        headers: { authorization: "Bearer wrong-secret" },
+      }),
+    );
+    expect(wrongHeaderRes.status).toBe(401);
+
+    // 3. Valid Bearer CRON_SECRET -> calls release_expired_holds() and returns 200
+    mockAdminRpc.mockResolvedValueOnce({
+      data: { released_count: 1, order_numbers: ["PV-20261213-0042"] },
+      error: null,
+    });
+    const okRes = await GET(
+      new NextRequest("http://localhost:3000/api/cron/release-expired-holds", {
+        headers: { authorization: "Bearer test-cron-secret-value" },
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(mockAdminRpc).toHaveBeenCalledWith("release_expired_holds");
+    const body = (await okRes.json()) as {
+      ok?: boolean;
+      released_count?: number;
+      order_numbers?: string[];
+    };
+    expect(body.ok).toBe(true);
+    expect(body.released_count).toBe(1);
+    expect(body.order_numbers).toEqual(["PV-20261213-0042"]);
+  });
+
+  it("releases expired awaiting_payment stock via both lazy availability and release_expired_holds", async () => {
+    // Simulate variant starting with stock_qty = 2, and an awaiting_payment order reserving 2 units
+    let persistedVariantStock = 2;
+    const holdCreatedAt = new Date("2026-12-13T10:00:00.000Z").getTime();
+    const holdOrder = {
+      order_number: "PV-20261213-0099",
+      variant_id: "11111111-1111-4111-8111-111111111101",
+      quantity: 2,
+      status: "awaiting_payment",
+      payment_status: "pending",
+      expires_at: new Date(holdCreatedAt + 15 * 60_000).toISOString(),
+    };
+    persistedVariantStock -= holdOrder.quantity;
+    expect(persistedVariantStock).toBe(0);
+
+    // Before expiry (+5 min): both lazy availability and release_expired_holds see stock = 0
+    const beforeExpiryMs = holdCreatedAt + 5 * 60_000;
+    expect(computeEffectiveVariantStock(persistedVariantStock, [holdOrder], beforeExpiryMs)).toBe(
+      0,
+    );
+
+    // Advance past 15-minute expiry (+16 min):
+    const afterExpiryMs = holdCreatedAt + 16 * 60_000;
+
+    // 1. Lazy path immediately restores availability on PDP/catalog/cart & before create_order
+    expect(computeEffectiveVariantStock(persistedVariantStock, [holdOrder], afterExpiryMs)).toBe(
+      2,
+    );
+
+    // 2. Scheduled/cron release_expired_holds() marks order cancelled and restores persisted stock
+    mutableEnv.CRON_SECRET = "test-cron-secret-value";
+    mutableEnv.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
+    mutableEnv.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test-key-minimum-twenty-chars-long";
+    mutableEnv.NEXT_PUBLIC_WHATSAPP_NUMBER = "96555123456";
+
+    mockAdminRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === "release_expired_holds") {
+        if (
+          holdOrder.status === "awaiting_payment" &&
+          new Date(holdOrder.expires_at).getTime() <= afterExpiryMs
+        ) {
+          persistedVariantStock += holdOrder.quantity;
+          holdOrder.status = "cancelled";
+          holdOrder.payment_status = "failed";
+          return {
+            data: { released_count: 1, order_numbers: [holdOrder.order_number] },
+            error: null,
+          };
+        }
+        return { data: { released_count: 0, order_numbers: [] }, error: null };
+      }
+      return { data: null, error: null };
+    });
+
+    const { GET } = await import("@/app/api/cron/release-expired-holds/route");
+    const cronRes = await GET(
+      new NextRequest("http://localhost:3000/api/cron/release-expired-holds", {
+        headers: { authorization: "Bearer test-cron-secret-value" },
+      }),
+    );
+    expect(cronRes.status).toBe(200);
+    expect(persistedVariantStock).toBe(2);
+    expect(holdOrder.status).toBe("cancelled");
+
+    // Re-running release_expired_holds() is idempotent (0 double-counted stock!)
+    const cronRepeat = await GET(
+      new NextRequest("http://localhost:3000/api/cron/release-expired-holds", {
+        headers: { authorization: "Bearer test-cron-secret-value" },
+      }),
+    );
+    expect(cronRepeat.status).toBe(200);
+    const repeatJson = (await cronRepeat.json()) as { released_count?: number };
+    expect(repeatJson.released_count).toBe(0);
+    expect(persistedVariantStock).toBe(2);
   });
 });

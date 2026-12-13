@@ -475,6 +475,14 @@ export type Database = {
         Args: { p_phone: string };
         Returns: boolean;
       };
+      release_expired_holds: {
+        Args: Record<string, never>;
+        Returns: { released_count: number; order_numbers: string[] };
+      };
+      get_effective_variant_stock: {
+        Args: { p_variant_ids?: string[] | null };
+        Returns: Array<{ variant_id: string; available_qty: number }>;
+      };
       release_expired_order_holds: {
         Args: Record<string, never>;
         Returns: { released_count: number; order_numbers: string[] };

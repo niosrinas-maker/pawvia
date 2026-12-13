@@ -164,6 +164,13 @@ export function ProductDetailClient({
     [variants, selectedColor],
   );
 
+  const selectedColorVariant =
+    variantsForColor[0] ??
+    uniqueColors.find((v) => v.color_hex === selectedColor) ??
+    defaultVariant ??
+    variants[0] ??
+    null;
+
   const singleOptionOnly =
     variants.length <= 1 ||
     (variantsForColor.length === 1 &&
@@ -377,7 +384,7 @@ export function ProductDetailClient({
               <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
                 {tProduct("colorLabel")}:{" "}
                 <span className="text-chocolate">
-                  {selectedVariant ? localizeColorName(selectedVariant.color_name, locale) : ""}
+                  {selectedColorVariant ? localizeColorName(selectedColorVariant.color_name, locale) : ""}
                 </span>
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
