@@ -1,10 +1,24 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import type { AppLocale } from "@/lib/config";
 import { useShopStore } from "@/store/shop";
 import { Drawer } from "@/components/ui/Overlay";
-import { CartContent } from "@/components/cart/CartContent";
+import { Skeleton } from "@/components/ui/Skeleton";
+
+const LazyCartContent = dynamic(
+  () => import("@/components/cart/CartContent").then((m) => m.CartContent),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-4">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    ),
+  },
+);
 
 export function CartDrawer({
   locale,
@@ -27,12 +41,14 @@ export function CartDrawer({
       side="end"
       isRtl={locale === "ar"}
     >
-      <CartContent
-        locale={locale}
-        compact
-        livePaymentsEnabled={livePaymentsEnabled}
-        onNavigate={closeCartDrawer}
-      />
+      {open && (
+        <LazyCartContent
+          locale={locale}
+          compact
+          livePaymentsEnabled={livePaymentsEnabled}
+          onNavigate={closeCartDrawer}
+        />
+      )}
     </Drawer>
   );
 }

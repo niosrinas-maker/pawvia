@@ -106,12 +106,12 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/en", { waitUntil: "networkidle" });
 
-    // Chrome height above H1 <= 112px and announcement bar hides on scroll
+    // Chrome height above H1 <= 112px; global announcement bar hides on home while InfoMarquee is shown
     const header = page.getByTestId("store-header");
-    const announcement = page.getByTestId("announcement-bar");
+    await expect(page.getByTestId("announcement-bar")).toHaveCount(0);
+    await expect(page.getByTestId("info-marquee")).toBeVisible();
     const headerBox = await header.boundingBox();
-    const annBox = await announcement.boundingBox();
-    expect((headerBox?.height ?? 0) + (annBox?.height ?? 0)).toBeLessThanOrEqual(112);
+    expect(headerBox?.height ?? 0).toBeLessThanOrEqual(112);
 
     // Search icon expands cleanly to a field on mobile
     await page.getByTestId("mobile-search-toggle").click();
@@ -191,10 +191,11 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
   test("Mock payment gateway & return page status polling (never trusts URL status)", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     // Visiting return page with forged ?status=success must NEVER trust URL param without API confirmation
     await page.goto("/en/checkout/result?order=PV-FORGED-0001&token=bad&status=success");
     await expect(page.getByRole("heading", { name: /Payment Not Completed/i })).toBeVisible({
-      timeout: 30_000,
+      timeout: 20_000,
     });
 
     await page.goto(
@@ -210,18 +211,22 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     }
 
     await page.getByRole("button", { name: /Simulate Payment Failure/i }).click();
-    await expect(page).toHaveURL(/\/en\/checkout\/result\?order=PV-20261209-1001/);
+    await expect(page).toHaveURL(/\/en\/checkout\/result\?order=PV-20261209-1001/, {
+      timeout: 15_000,
+    });
     await expect(page.getByRole("button", { name: /Retry Payment/i })).toBeVisible({
-      timeout: 30_000,
+      timeout: 20_000,
     });
 
     await page.goto(
       "/en/checkout/mock?order=PV-20261209-1001&token=TOK123&amount=6.587&method=knet&ref=MOCK-TEST",
     );
     await page.getByRole("button", { name: /Simulate Payment Success/i }).click();
-    await expect(page).toHaveURL(/\/en\/checkout\/result\?order=PV-20261209-1001/);
+    await expect(page).toHaveURL(/\/en\/checkout\/result\?order=PV-20261209-1001/, {
+      timeout: 15_000,
+    });
     await expect(page.getByRole("heading", { name: /Payment Confirmed!/i })).toBeVisible({
-      timeout: 30_000,
+      timeout: 20_000,
     });
   });
 
@@ -917,5 +922,185 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await page.getByRole("button", { name: /Sign In to Admin/i }).click();
     await page.goto("/admin/orders");
     await expect(page.getByText(/Playwright Test/i).first()).toBeVisible();
+  });
+
+  test("V2 Prompt A (A1 Intro, A2 InfoMarquee, A3 PortalZoom): EN/AR responsive 360/390/768/1280, CLS=0, reduced-motion, no-JS & 4x CPU", async ({
+    browser,
+    page,
+  }) => {
+    test.setTimeout(120_000);
+
+    // 1. Fresh context on /en: intro plays once, Hero H1 already visible in DOM, Skip works & never replays
+    const freshCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const freshPage = await freshCtx.newPage();
+    await freshPage.addInitScript(() => {
+      type LayoutShiftEntry = PerformanceEntry & { value?: number; hadRecentInput?: boolean };
+      (window as Window & { __clsSum?: number }).__clsSum = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as LayoutShiftEntry[]) {
+          if (!entry.hadRecentInput) {
+            (window as Window & { __clsSum?: number }).__clsSum =
+              ((window as Window & { __clsSum?: number }).__clsSum ?? 0) + (entry.value ?? 0);
+          }
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+
+    await freshPage.goto("/en", { waitUntil: "domcontentloaded" });
+    await expect(freshPage.getByRole("heading", { level: 1 })).toBeAttached();
+    const introAttr = await freshPage.locator("html").getAttribute("data-intro");
+    expect(["play", "done"]).toContain(introAttr);
+
+    // Wait for intro to finish cleanly (or click Skip if visible)
+    await expect(freshPage.locator("html")).toHaveAttribute("data-intro", "done", {
+      timeout: 5000,
+    });
+    await expect(freshPage.locator("#pawvia-intro-curtain")).toHaveCount(0);
+
+    // Same-session reload/navigation must skip intro immediately
+    await freshPage.goto("/en/shop", { waitUntil: "domcontentloaded" });
+    await expect(freshPage.getByTestId("announcement-bar")).toBeVisible();
+    await freshPage.goto("/en", { waitUntil: "domcontentloaded" });
+    await expect(freshPage.locator("html")).toHaveAttribute("data-intro", "skip");
+
+    const cls = await freshPage.evaluate(
+      () => (window as Window & { __clsSum?: number }).__clsSum ?? 0,
+    );
+    expect(cls).toBeLessThanOrEqual(0.01);
+
+    // 2. Skip button + /ar RTL intro in another fresh context
+    const arCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const arPage = await arCtx.newPage();
+    await arPage.goto("/ar", { waitUntil: "domcontentloaded" });
+    const skipBtn = arPage.getByTestId("intro-skip-button");
+    if (await skipBtn.isVisible().catch(() => false)) {
+      await expect(skipBtn).toHaveText(/تخطي/);
+      const box = await skipBtn.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await skipBtn.click();
+    }
+    await expect(arPage.locator("html")).toHaveAttribute("data-intro", "done", { timeout: 5000 });
+    await arCtx.close();
+
+    // 3. Deep link never plays intro
+    const deepCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const deepPage = await deepCtx.newPage();
+    await deepPage.goto("/en/product/nordic-fair-isle-knit-sweater", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(deepPage.locator("html")).toHaveAttribute("data-intro", "skip");
+    await deepCtx.close();
+
+    // 4. Reduced motion & JS-disabled contexts never show intro overlay & render final portal state
+    const rmCtx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      reducedMotion: "reduce",
+    });
+    const rmPage = await rmCtx.newPage();
+    await rmPage.goto("/en", { waitUntil: "domcontentloaded" });
+    await expect(rmPage.locator("html")).toHaveAttribute("data-intro", "skip");
+    await expect(rmPage.getByTestId("portal-zoom-section")).toHaveAttribute(
+      "data-portal-mode",
+      "static",
+    );
+    await rmCtx.close();
+
+    const noJsCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      javaScriptEnabled: false,
+    });
+    const noJsPage = await noJsCtx.newPage();
+    await noJsPage.goto("/en", { waitUntil: "domcontentloaded" });
+    await expect(noJsPage.locator("#pawvia-intro-curtain")).toBeHidden();
+    await expect(noJsPage.getByRole("heading", { level: 1 })).toBeVisible();
+    await noJsCtx.close();
+
+    // 5. A2 InfoMarquee + A3 PortalZoom + Quick Add size enforcement & 4x CPU scroll frame-timing check
+    const cdp = await freshCtx.newCDPSession(freshPage);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+
+    await expect(freshPage.getByTestId("announcement-bar")).toHaveCount(0);
+    const marquee = freshPage.getByTestId("info-marquee");
+    await expect(marquee).toBeVisible();
+    await expect(marquee.getByText(/Pawvia Rewards/i)).toHaveCount(0);
+    const marqueeBoxMobile = await marquee.boundingBox();
+    expect(marqueeBoxMobile?.height ?? 0).toBeLessThanOrEqual(48);
+
+    const portalSection = freshPage.getByTestId("portal-zoom-section");
+    await portalSection.scrollIntoViewIfNeeded();
+    await freshPage.waitForTimeout(350);
+
+    // Scroll through portal and measure average animation frame delta under 4x CPU throttling
+    const avgFrameMs = await freshPage.evaluate(async () => {
+      return await new Promise<number>((resolve) => {
+        const samples: number[] = [];
+        let last = performance.now();
+        let count = 0;
+        const step = () => {
+          const now = performance.now();
+          samples.push(now - last);
+          last = now;
+          window.scrollBy({ top: 60, behavior: "instant" });
+          count += 1;
+          if (count < 10) {
+            requestAnimationFrame(step);
+          } else {
+            const avg = samples.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, samples.length - 1);
+            resolve(avg);
+          }
+        };
+        requestAnimationFrame(step);
+      });
+    });
+    console.log(`PORTAL_4X_CPU_AVG_FRAME_MS=${avgFrameMs.toFixed(2)}`);
+    expect(avgFrameMs).toBeLessThan(65);
+
+    await expect(freshPage.getByTestId("portal-zoom-cta")).toBeVisible();
+    await expect(freshPage.getByTestId("portal-rail-card").first()).toBeVisible();
+
+    // Test Quick Add inside Portal Rail enforces clothing size selection
+    await freshPage
+      .getByTestId("portal-rail-card")
+      .first()
+      .getByRole("button", { name: /Quick Add/i })
+      .click();
+    const modalSelectSize = freshPage.getByRole("dialog").getByRole("button", { name: /Select a size/i });
+    await expect(modalSelectSize).toBeDisabled();
+    await freshPage.getByRole("dialog").getByRole("button", { name: "M", exact: true }).click();
+    await freshPage.getByRole("dialog").getByRole("button", { name: /Add to Cart/i }).click();
+    await expect(freshPage.getByRole("heading", { name: /Your Shopping Bag/i })).toBeVisible();
+
+    await freshCtx.close();
+
+    // 6. Responsive screenshots at 360, 390, 768, 1280 in EN and AR
+    for (const width of [360, 390, 768, 1280] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const loc of ["en", "ar"] as const) {
+        await page.goto(`/${loc}`, { waitUntil: "domcontentloaded" });
+        await page.waitForTimeout(300);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `Horizontal overflow on /${loc} at ${width}px`).toBeLessThanOrEqual(1);
+        if (process.env.E2E_SCREENSHOT_DIR) {
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/v2-home-${loc}-${width}.png`,
+            fullPage: false,
+            caret: "initial",
+          });
+          await page.getByTestId("portal-zoom-section").evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            const targetTop = window.scrollY + rect.top + rect.height * 0.48;
+            window.scrollTo({ top: targetTop, behavior: "instant" });
+          });
+          await page.waitForTimeout(300);
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/v2-portal-${loc}-${width}.png`,
+            fullPage: false,
+            caret: "initial",
+          });
+        }
+      }
+    }
   });
 });

@@ -8,6 +8,17 @@ interface NavigatorWithDeviceHints extends Navigator {
   };
 }
 
+export function isSoftwareWebGLRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    if (!ext) return false;
+    const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? "");
+    return /swiftshader|llvmpipe|software|mesa offscreen|microsoft basic render/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
 export function detectWebGLSupport(): boolean {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return false;
@@ -16,11 +27,15 @@ export function detectWebGLSupport(): boolean {
   try {
     const canvas = document.createElement("canvas");
     const gl2 = canvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-    if (gl2) return true;
+    if (gl2) {
+      return !(window.innerWidth < 768 && isSoftwareWebGLRenderer(gl2));
+    }
     const gl =
       canvas.getContext("webgl", { failIfMajorPerformanceCaveat: true }) ??
       canvas.getContext("experimental-webgl");
-    return Boolean(gl);
+    if (!gl) return false;
+    const ctx = gl as WebGLRenderingContext;
+    return !(window.innerWidth < 768 && isSoftwareWebGLRenderer(ctx));
   } catch {
     return false;
   }
@@ -66,9 +81,6 @@ export function getRenderTier(): RenderTier {
   }
 
   if (width < 768) {
-    if (cores >= 8 && memory >= 6) {
-      return "high";
-    }
     return "static";
   }
 

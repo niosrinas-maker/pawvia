@@ -11,7 +11,7 @@ export function HeroSection({ locale }: { locale: AppLocale | string }) {
   const isRtl = locale === "ar";
 
   return (
-    <section className="relative overflow-hidden bg-paw-pattern pt-1.5 pb-5 sm:pt-10 sm:pb-14">
+    <section className="relative overflow-hidden bg-paw-pattern pt-2 pb-14 sm:pt-10 sm:pb-16">
       <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-4 px-4 sm:gap-8 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-8">
         {/* Text & CTAs (First in DOM: left in LTR, right in RTL; zero initial opacity/y delay for LCP) */}
         <div className="flex flex-col items-start text-start lg:col-span-6">

@@ -129,6 +129,16 @@
     "vipCta": "نسخ كود VIP",
     "vipCopied": "تم نسخ {code}!"
   },
+  "marquee": {
+    "regionAria": "مزايا متجر بافيا",
+    "sameDayKuwait": "توصيل في نفس اليوم داخل الكويت",
+    "freeShipping": "شحن مجاني للطلبات فوق {amount}",
+    "codAndWhatsapp": "الدفع عند الاستلام والطلب عبر واتساب",
+    "pawviaRewards": "مكافآت بافيا"
+  },
+  "portalZoom": {
+    "railLabel": "مختارات الشتاء المميزة"
+  },
   "product": {
     "new": "جديد",
     "sale": "تخفيض",

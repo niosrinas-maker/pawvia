@@ -18,15 +18,16 @@ Pawvia ("Happy Pets ♥ Happier You") is a commercial, production-grade pet acce
 - Photography styles supported: clean studio flat-lays (front/side/back) and lifestyle pet-wearing shots (dogs and cats in knit sweaters, plush hooded coats).
 
 3. DESIGN TOKENS (CSS variables mapped into the Tailwind theme)
---cream #FFF9F3 (page background)
---blush #F299A9 (brand accent, secondary buttons, highlights)
+--cream #FAF6F0 (page background)
+--espresso #3B2318 (primary text, primary button background, headings; aliased by --chocolate)
+--rose #D89AA5 (brand accent, secondary buttons, highlights; aliased by --blush)
+--gold #C9A24B (decorative accents/hairlines/borders ONLY — NEVER used as text)
 --blush-deep #D9566E (accent text/icons/borders; use white text on it only for large bold text)
---chocolate #4A271B (primary text, primary button background, headings)
 --chocolate-soft #7A5547 (secondary text)
 --peach #FDE8E4 (soft sections, chips, stage backgrounds)
 --white #FFFFFF (cards)
 Semantic: success #5E9E6E, warning #E0A03A, danger #C0392B.
-Rules: primary CTA = chocolate background + cream text; secondary CTA = blush background + chocolate text; never put white text on plain --blush (insufficient contrast). All text must meet WCAG AA.
+Rules: primary CTA = espresso background + cream text; secondary CTA = rose background + espresso text; espresso on cream or rose passes WCAG AA; NEVER put white text on --rose (about 2.3:1), and NEVER use --gold as text. All text must meet WCAG AA.
 Shape and depth: card radius 24px, input radius 14px, buttons fully pill-shaped; warm tinted shadows rgba(74,39,27,0.08 to 0.16); generous whitespace; subtle paw-print pattern used sparingly as section texture.
 Typography (next/font/google, per-locale CSS variables):
 - EN display: Fredoka (500-700). EN body: Nunito (400-800). Accent script (ribbons, tagline flourishes, used sparingly): Pacifico.

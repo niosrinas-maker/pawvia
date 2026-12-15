@@ -370,14 +370,19 @@ export default function HeroStageCanvas({
     onFallbackRef.current?.();
   }, []);
 
+  const handleContextRestored = useCallback(() => {
+    onCanvasReady?.();
+  }, [onCanvasReady]);
+
   useEffect(() => {
     return () => {
       const el = glCanvasRef.current;
       if (el) {
         el.removeEventListener("webglcontextlost", handleContextLost);
+        el.removeEventListener("webglcontextrestored", handleContextRestored);
       }
     };
-  }, [handleContextLost]);
+  }, [handleContextLost, handleContextRestored]);
 
   const glConfig = useMemo(
     () => ({
@@ -400,9 +405,11 @@ export default function HeroStageCanvas({
         const dom = gl.domElement;
         if (glCanvasRef.current && glCanvasRef.current !== dom) {
           glCanvasRef.current.removeEventListener("webglcontextlost", handleContextLost);
+          glCanvasRef.current.removeEventListener("webglcontextrestored", handleContextRestored);
         }
         glCanvasRef.current = dom;
         dom.addEventListener("webglcontextlost", handleContextLost, false);
+        dom.addEventListener("webglcontextrestored", handleContextRestored, false);
       }}
       className="h-full w-full"
     >

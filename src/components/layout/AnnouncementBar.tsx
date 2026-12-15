@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/cn";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
@@ -16,17 +16,25 @@ export function AnnouncementBar({
   locale: AppLocale | string;
   banner?: BannerRow | null;
 }) {
+  const pathname = usePathname();
   const t = useTranslations("common");
   const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
 
+  const isHome = pathname === "/" || pathname === "";
+
   useEffect(() => {
+    if (isHome) return;
     const onScroll = () => {
       setHiddenOnScroll(window.scrollY > 24);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [isHome]);
+
+  if (isHome) {
+    return null;
+  }
 
   const formattedThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
   const customText = banner

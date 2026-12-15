@@ -129,6 +129,16 @@
     "vipCta": "Copy VIP Code",
     "vipCopied": "Copied {code}!"
   },
+  "marquee": {
+    "regionAria": "Pawvia store highlights",
+    "sameDayKuwait": "Same-Day Delivery in Kuwait",
+    "freeShipping": "Free shipping above {amount}",
+    "codAndWhatsapp": "Cash on Delivery & WhatsApp ordering",
+    "pawviaRewards": "Pawvia Rewards"
+  },
+  "portalZoom": {
+    "railLabel": "Featured Winter Pieces"
+  },
   "product": {
     "new": "New",
     "sale": "Sale",

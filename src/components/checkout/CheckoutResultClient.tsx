@@ -75,6 +75,9 @@ function CheckoutResultInner() {
           setPhase(devSim);
           if (devSim === "paid") clearCart();
           return;
+        } else if (res.status === 404 && attempts >= 3) {
+          setPhase("failed");
+          return;
         }
       } catch {
         // Keep polling up to limit

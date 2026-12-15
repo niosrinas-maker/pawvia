@@ -14,6 +14,8 @@ import { getSiteUrl } from "@/lib/seo";
 import { getActiveBanner } from "@/lib/supabase/banners";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
+import { IntroCurtain, IntroHeadScript } from "@/components/layout/IntroCurtain";
+import { IntroController } from "@/components/layout/IntroController";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { WhatsAppFloat } from "@/components/layout/WhatsAppFloat";
@@ -150,8 +152,15 @@ export default async function StoreLocaleLayout({
       dir={isArabic ? "rtl" : "ltr"}
       className={fontClasses}
       style={localeFontVars}
+      suppressHydrationWarning
     >
+      <head>
+        <IntroHeadScript />
+      </head>
       <body className="min-h-screen bg-cream text-chocolate antialiased">
+        <IntroController skipLabel={isArabic ? "تخطي" : "Skip"}>
+          <IntroCurtain />
+        </IntroController>
         <NextIntlClientProvider messages={messages}>
           <a
             href="#main-content"

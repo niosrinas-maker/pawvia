@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { formatKWD } from "@/lib/format/currency";
 import { getRenderTier, type RenderTier } from "@/lib/three/render-tier";
+import { useShopStore } from "@/store/shop";
 import { HeroStageStatic } from "@/components/three/HeroStageStatic";
 import { PawGlyph } from "@/components/ui/PawviaWordmark";
 
@@ -92,6 +93,7 @@ export function HeroStageContainer({
   const nordicPriceLabel = formatKWD(3.9, locale);
 
   const tier = useClientRenderTier();
+  const portalInView = useShopStore((s) => s.portalInView);
   const needsMotionPermission = useNeedsMotionPermission();
   const [idleReady, setIdleReady] = useState(false);
   const [canvasLoaded, setCanvasLoaded] = useState(false);
@@ -105,7 +107,7 @@ export function HeroStageContainer({
 
   const effectiveTier: RenderTier = webglFailed ? "static" : tier;
 
-  // Schedule WebGL mount after browser idle
+  // Schedule WebGL mount well after idle & LCP paint so initial JS/GPU work never delays LCP
   useEffect(() => {
     if (tier === "static") return;
 
@@ -114,13 +116,19 @@ export function HeroStageContainer({
       cancelIdleCallback?: (id: number) => void;
     };
 
-    if (typeof win.requestIdleCallback === "function") {
-      const id = win.requestIdleCallback(() => setIdleReady(true), { timeout: 600 });
-      return () => win.cancelIdleCallback?.(id);
-    }
+    let idleId: number | undefined;
+    const startTimer = window.setTimeout(() => {
+      if (typeof win.requestIdleCallback === "function") {
+        idleId = win.requestIdleCallback(() => setIdleReady(true), { timeout: 1200 });
+      } else {
+        setIdleReady(true);
+      }
+    }, 1500);
 
-    const timer = window.setTimeout(() => setIdleReady(true), 120);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(startTimer);
+      if (idleId !== undefined) win.cancelIdleCallback?.(idleId);
+    };
   }, [tier]);
 
   // Pause rendering when tab hidden or canvas scrolled off-screen
@@ -250,7 +258,7 @@ export function HeroStageContainer({
       onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
       data-render-tier={effectiveTier}
-      className="relative h-[264px] w-full rounded-[28px] bg-[radial-gradient(circle_at_center,rgba(253,232,228,0.85)_0%,rgba(255,249,243,0)_74%)] focus-visible:outline-2 focus-visible:outline-blush-deep sm:h-[400px] lg:h-[480px]"
+      className="relative h-[288px] w-full rounded-[28px] bg-[radial-gradient(circle_at_center,rgba(253,232,228,0.85)_0%,rgba(255,249,243,0)_74%)] focus-visible:outline-2 focus-visible:outline-blush-deep sm:h-[400px] lg:h-[480px]"
     >
       {/* Interactive Real Product Chip linking to PDP across all render tiers */}
       <Link
@@ -285,7 +293,7 @@ export function HeroStageContainer({
               pointerRef={pointerRef}
               keyboardRef={keyboardRef}
               isRtl={isRtl}
-              active={inView && tabVisible}
+              active={inView && tabVisible && !portalInView}
               onCanvasReady={handleCanvasReady}
               onFallback={handleWebGLFallback}
             />

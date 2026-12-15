@@ -56,12 +56,22 @@ export interface GovernorateEta {
   expressEtaAr: string;
 }
 
+export const INTRO_TOTAL_MS = 1400 as const;
+
 export const STORE_CONFIG = {
   brandName: "Pawvia",
   brandNameAr: BRAND_NAME_AR,
   taglineEn: "Happy Pets ♥ Happier You",
   taglineAr: "حيوانات أليفة سعيدة ♥ وأنتم أسعد",
   currency: "KWD",
+  introTotalMs: INTRO_TOTAL_MS,
+  introEmblemMs: 600,
+  introRevealMs: 800,
+  introSkipShowMs: 200,
+  introSkipExitMs: 250,
+  marqueePrimaryDurationSec: 40,
+  marqueeSecondaryDurationSec: 52,
+  rewardsEnabled: process.env.NEXT_PUBLIC_REWARDS_ENABLED === "true",
   freeDeliveryThresholdKwd: 15.0,
   standardDeliveryFeeKwd: 1.5,
   expressDeliveryFeeKwd: 2.5,

@@ -1,10 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --cream: #fff9f3;
-  --blush: #f299a9;
+  --cream: #faf6f0;
+  --espresso: #3b2318;
+  --rose: #d89aa5;
+  --gold: #c9a24b; /* Decorative only — never use as text */
+
+  --blush: var(--rose);
   --blush-deep: #d9566e;
-  --chocolate: #4a271b;
+  --chocolate: var(--espresso);
   --chocolate-soft: #7a5547;
   --peach: #fde8e4;
   --white: #ffffff;
@@ -13,9 +17,14 @@
   --warning: #e0a03a;
   --danger: #c0392b;
 
-  --shadow-soft: 0 8px 24px -6px rgba(74, 39, 27, 0.08);
-  --shadow-card: 0 14px 36px -10px rgba(74, 39, 27, 0.11);
-  --shadow-elevated: 0 20px 44px -12px rgba(74, 39, 27, 0.16);
+  --intro-total-ms: 1400ms;
+  --intro-emblem-ms: 600ms;
+  --intro-reveal-ms: 800ms;
+  --intro-skip-exit-ms: 250ms;
+
+  --shadow-soft: 0 8px 24px -6px rgba(59, 35, 24, 0.08);
+  --shadow-card: 0 14px 36px -10px rgba(59, 35, 24, 0.11);
+  --shadow-elevated: 0 20px 44px -12px rgba(59, 35, 24, 0.16);
 
   --radius-card: 24px;
   --radius-input: 14px;
@@ -23,6 +32,9 @@
 
 @theme inline {
   --color-cream: var(--cream);
+  --color-espresso: var(--espresso);
+  --color-rose: var(--rose);
+  --color-gold: var(--gold);
   --color-blush: var(--blush);
   --color-blush-deep: var(--blush-deep);
   --color-chocolate: var(--chocolate);
@@ -43,13 +55,17 @@
 
 html {
   background-color: var(--cream);
-  color: var(--chocolate);
+  color: var(--espresso);
   scroll-behavior: smooth;
+}
+
+html[data-intro="play"] {
+  overflow: hidden;
 }
 
 body {
   background-color: var(--cream);
-  color: var(--chocolate);
+  color: var(--espresso);
   font-family: var(--font-locale-body), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
@@ -80,7 +96,7 @@ h4,
 }
 
 .bg-paw-pattern {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96' fill='none'%3E%3Cg opacity='0.045' fill='%234A271B'%3E%3Cellipse cx='48' cy='58' rx='11' ry='9'/%3E%3Ccircle cx='35' cy='43' r='4.2'/%3E%3Ccircle cx='44' cy='37' r='4.2'/%3E%3Ccircle cx='54' cy='37' r='4.2'/%3E%3Ccircle cx='62' cy='43' r='4.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96' fill='none'%3E%3Cg opacity='0.045' fill='%233B2318'%3E%3Cellipse cx='48' cy='58' rx='11' ry='9'/%3E%3Ccircle cx='35' cy='43' r='4.2'/%3E%3Ccircle cx='44' cy='37' r='4.2'/%3E%3Ccircle cx='54' cy='37' r='4.2'/%3E%3Ccircle cx='62' cy='43' r='4.2'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 96px 96px;
 }
 
@@ -90,9 +106,441 @@ h4,
   outline-offset: 2px;
 }
 
+.hero-float-a {
+  animation: heroFloatA 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-float-b {
+  animation: heroFloatB 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes heroFloatA {
+  0%,
+  100% {
+    transform: translate3d(0, -5px, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate3d(0, 5px, 0) rotate(4deg);
+  }
+}
+
+@keyframes heroFloatB {
+  0%,
+  100% {
+    transform: translate3d(0, 4px, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+/* ============================================================================
+ * A1: Signature Intro Curtain (Zero JS dependency, CLS 0, GPU translate3d)
+ * ============================================================================ */
+
+.intro-curtain {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+html[data-intro="play"] .intro-curtain {
+  display: flex;
+  animation: introCurtainSelfHide var(--intro-total-ms) linear forwards;
+}
+
+.intro-panel-left,
+.intro-panel-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background-color: var(--cream);
+  will-change: transform;
+}
+
+.intro-panel-left {
+  left: 0;
+  border-right: 1px solid rgba(201, 162, 75, 0.25);
+}
+
+.intro-panel-right {
+  right: 0;
+  border-left: 1px solid rgba(201, 162, 75, 0.25);
+}
+
+html[data-intro="play"] .intro-panel-left {
+  animation: introPanelLeft var(--intro-total-ms) cubic-bezier(0.77, 0, 0.175, 1) forwards;
+}
+
+html[data-intro="play"] .intro-panel-right {
+  animation: introPanelRight var(--intro-total-ms) cubic-bezier(0.77, 0, 0.175, 1) forwards;
+}
+
+.intro-emblem {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  will-change: transform, opacity;
+}
+
+html[data-intro="play"] .intro-emblem {
+  animation: introEmblemLifecycle var(--intro-total-ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+html[data-intro="play"] .intro-paw-icon {
+  animation: introPawPulse 560ms ease-in-out 2;
+}
+
+.intro-hairline-track {
+  width: 112px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: rgba(59, 35, 24, 0.12);
+}
+
+.intro-hairline-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--rose), var(--gold));
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+[dir="rtl"] .intro-hairline-fill {
+  transform-origin: right center;
+}
+
+html[data-intro="play"] .intro-hairline-fill {
+  animation: introHairlineFill var(--intro-emblem-ms) ease-out forwards;
+}
+
+.intro-skip-btn {
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+html[data-intro="play"] .intro-skip-btn {
+  animation: introSkipAppear 200ms ease-out 200ms forwards;
+}
+
+html[data-intro="play"][data-intro-skip="true"] .intro-curtain {
+  animation: introCurtainSelfHide var(--intro-skip-exit-ms) ease-out forwards;
+}
+
+html[data-intro="play"][data-intro-skip="true"] .intro-panel-left {
+  animation: introPanelSkipLeft var(--intro-skip-exit-ms) ease-out forwards;
+}
+
+html[data-intro="play"][data-intro-skip="true"] .intro-panel-right {
+  animation: introPanelSkipRight var(--intro-skip-exit-ms) ease-out forwards;
+}
+
+html[data-intro="play"][data-intro-skip="true"] .intro-emblem,
+html[data-intro="play"][data-intro-skip="true"] .intro-skip-btn {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+@keyframes introCurtainSelfHide {
+  0%,
+  99% {
+    visibility: visible;
+    pointer-events: auto;
+  }
+  100% {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@keyframes introPanelLeft {
+  0%,
+  42.8% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-104%, 0, 0);
+  }
+}
+
+@keyframes introPanelRight {
+  0%,
+  42.8% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(104%, 0, 0);
+  }
+}
+
+@keyframes introPanelSkipLeft {
+  to {
+    transform: translate3d(-104%, 0, 0);
+  }
+}
+
+@keyframes introPanelSkipRight {
+  to {
+    transform: translate3d(104%, 0, 0);
+  }
+}
+
+@keyframes introEmblemLifecycle {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  20%,
+  43% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+}
+
+@keyframes introPawPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes introHairlineFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes introSkipAppear {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ============================================================================
+ * A2: Infinite Marquee Banner (transform: translate3d, zero CLS)
+ * ============================================================================ */
+
+.pawvia-marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 5%,
+    #000 95%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.pawvia-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: pawviaMarqueeForward var(--marquee-duration, 40s) linear infinite;
+}
+
+.pawvia-marquee-track--reverse {
+  animation-name: pawviaMarqueeReverse;
+}
+
+[dir="rtl"] .pawvia-marquee-track {
+  animation-name: pawviaMarqueeReverse;
+}
+
+[dir="rtl"] .pawvia-marquee-track--reverse {
+  animation-name: pawviaMarqueeForward;
+}
+
+.pawvia-marquee-container:hover .pawvia-marquee-track,
+.pawvia-marquee-container:focus-within .pawvia-marquee-track,
+.pawvia-marquee-container[data-marquee-paused="true"] .pawvia-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes pawviaMarqueeForward {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes pawviaMarqueeReverse {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ============================================================================
+ * A3: Portal Zoom Hero (Compositor scale + fade variant — replaces clip-path after 4x CPU >16ms measurement)
+ * ============================================================================ */
+
+.portal-zoom-frame {
+  --portal-progress: 0;
+  transform: scale3d(
+    calc(0.84 + (0.16 * var(--portal-progress))),
+    calc(0.84 + (0.16 * var(--portal-progress))),
+    1
+  );
+  opacity: calc(0.76 + (0.24 * var(--portal-progress)));
+  will-change: transform, opacity;
+}
+
+.portal-zoom-image {
+  transform: scale3d(
+    calc(1.12 - (0.12 * var(--portal-progress))),
+    calc(1.12 - (0.12 * var(--portal-progress))),
+    1
+  );
+  will-change: transform;
+}
+
+.portal-zoom-overlay-copy {
+  --rail-t: clamp(0, (var(--portal-progress) - 0.58) / 0.42, 1);
+  opacity: var(--rail-t);
+  transform: translate3d(calc((1 - var(--rail-t)) * 56px), 0, 0);
+  will-change: transform, opacity;
+}
+
+[dir="rtl"] .portal-zoom-overlay-copy {
+  transform: translate3d(calc((1 - var(--rail-t)) * -56px), 0, 0);
+}
+
+@supports (animation-timeline: view()) {
+  .portal-zoom-track--css {
+    view-timeline-name: --portal-scroll;
+    view-timeline-axis: block;
+  }
+
+  .portal-zoom-track--css .portal-zoom-frame {
+    animation: portalFrameScaleExpand linear both;
+    animation-timeline: --portal-scroll;
+    animation-range: entry 35% contain 55%;
+  }
+
+  .portal-zoom-track--css .portal-zoom-image {
+    animation: portalImageScale linear both;
+    animation-timeline: --portal-scroll;
+    animation-range: entry 35% contain 55%;
+  }
+
+  .portal-zoom-track--css .portal-zoom-overlay-copy {
+    animation: portalRailRevealLtr linear both;
+    animation-timeline: --portal-scroll;
+    animation-range: contain 5% contain 45%;
+  }
+
+  [dir="rtl"] .portal-zoom-track--css .portal-zoom-overlay-copy {
+    animation-name: portalRailRevealRtl;
+  }
+}
+
+@keyframes portalFrameScaleExpand {
+  0% {
+    opacity: 0.76;
+    transform: scale3d(0.84, 0.84, 1);
+  }
+  70%,
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes portalImageScale {
+  from {
+    transform: scale3d(1.12, 1.12, 1);
+  }
+  to {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes portalRailRevealLtr {
+  from {
+    opacity: 0;
+    transform: translate3d(56px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes portalRailRevealRtl {
+  from {
+    opacity: 0;
+    transform: translate3d(-56px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  html[data-intro="play"] {
+    overflow: auto;
+  }
+  .intro-curtain {
+    display: none !important;
+  }
+  .hero-float-a,
+  .hero-float-b {
+    animation: none !important;
+  }
+  .pawvia-marquee-track {
+    animation: none !important;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .pawvia-marquee-duplicate {
+    display: none !important;
+  }
+  .portal-zoom-frame {
+    transform: none !important;
+    opacity: 1 !important;
+    animation: none !important;
+  }
+  .portal-zoom-image,
+  .portal-zoom-overlay-copy {
+    transform: none !important;
+    opacity: 1 !important;
+    animation: none !important;
   }
   *,
   *::before,
