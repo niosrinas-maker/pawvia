@@ -139,6 +139,84 @@ describe("Margin Matrix: sale + bundle + coupons + global cap + credit + COD rou
     expect(res.creditUsedKwd).toBe(2.333);
     expect(res.totalKwd).toBe(15.465);
   });
+
+  it("applies variant pricing, subscription discount, reward points & blocks non-stackable coupon on subscription lines", async () => {
+    const { resolveVariantPrices, calculateOrderTotals } = await import("@/lib/pricing");
+    const prod = { price_kwd: 5.0, sale_price_kwd: 4.0 };
+    const variantOverride = { price_kwd: 8.0, sale_price_kwd: 6.5 };
+    const resolved = resolveVariantPrices(prod, variantOverride);
+    expect(resolved.effectivePriceKwd).toBe(6.5);
+
+    const inherited = resolveVariantPrices(prod, { price_kwd: null, sale_price_kwd: null });
+    expect(inherited.effectivePriceKwd).toBe(4.0);
+
+    const subTotals = calculateOrderTotals({
+      lines: [
+        {
+          productId: sweaterId,
+          unitPriceKwd: resolved.effectivePriceKwd, // 6.500
+          quantity: 2,
+          purchaseType: "subscription",
+          intervalWeeks: 4,
+          isSubscribable: true,
+          subscriptionDiscountPercent: 10, // -> 5.850 per unit -> subtotal 11.700
+          expressEligible: true,
+        },
+      ],
+      deliveryType: "express",
+      paymentMethod: "knet",
+      isSignedIn: true,
+      coupon: { code: "PAWVIAVIP", type: "percent", value: 10, stackable: false },
+      deliverySettings: { standard_fee_kwd: 1.5, free_threshold_kwd: 15 },
+      expressSettings: {
+        enabled: true,
+        fee_kwd: 2.0,
+        cutoff_time: "17:00",
+        service_hours: "09:00-21:00",
+        area_slugs: ["salmiya"],
+        promise_minutes: null,
+      },
+      rewardsSettings: { enabled: true, points_per_kwd: 2, kwd_per_100_points: 1.0 },
+      subscriptionSettings: { enabled: true, intervals: [2, 4, 6], default_discount_percent: 10 },
+      area: "salmiya",
+      kuwaitNowHHMM: "12:00",
+    });
+
+    expect(subTotals.subtotalKwd).toBe(11.7);
+    expect(subTotals.couponDiscountKwd).toBe(0);
+    expect(subTotals.couponRejectedReason).toBe("non_stackable_with_subscription");
+    expect(subTotals.deliveryFeeKwd).toBe(2.0);
+    expect(subTotals.expressFallbackReason).toBeNull();
+    // 5.850 * 2 = 11 pts per unit? floor(5.85 * 2) = 11 * 2 = 22 points
+    expect(subTotals.rewardPointsEarned).toBe(22);
+    expect(subTotals.totalKwd).toBe(13.7);
+
+    // Express outside area falls back cleanly to standard fee
+    const fallbackTotals = calculateOrderTotals({
+      lines: [
+        {
+          productId: sweaterId,
+          unitPriceKwd: 6.5,
+          quantity: 1,
+          expressEligible: true,
+        },
+      ],
+      deliveryType: "express",
+      expressSettings: {
+        enabled: true,
+        fee_kwd: 2.0,
+        cutoff_time: "17:00",
+        service_hours: "09:00-21:00",
+        area_slugs: ["salmiya"],
+        promise_minutes: null,
+      },
+      deliverySettings: { standard_fee_kwd: 1.5, free_threshold_kwd: 15 },
+      area: "jahra",
+      kuwaitNowHHMM: "12:00",
+    });
+    expect(fallbackTotals.expressFallbackReason).toBe("area_outside_express_zone");
+    expect(fallbackTotals.deliveryFeeKwd).toBe(1.5);
+  });
 });
 
 describe("Production mock guard & /api/payments/create", () => {

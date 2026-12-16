@@ -1,7 +1,7 @@
 "use client";
 
-import { Component, Suspense, useEffect, useState, type ReactNode } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
 import {
   Bounds,
   ContactShadows,
@@ -83,6 +83,37 @@ function LoadedGltfModel({ url }: { url: string }) {
   );
 }
 
+function CanvasLifecycleGuard({
+  onContextLost,
+  onContextRestored,
+}: {
+  onContextLost: () => void;
+  onContextRestored: () => void;
+}) {
+  const { gl, scene } = useThree();
+
+  useEffect(() => {
+    const dom = gl.domElement;
+    const handleLost = (e: Event) => {
+      e.preventDefault();
+      onContextLost();
+    };
+    const handleRestored = () => {
+      onContextRestored();
+    };
+    dom.addEventListener("webglcontextlost", handleLost);
+    dom.addEventListener("webglcontextrestored", handleRestored);
+    return () => {
+      dom.removeEventListener("webglcontextlost", handleLost);
+      dom.removeEventListener("webglcontextrestored", handleRestored);
+      disposeObjectResources(scene);
+      gl.dispose();
+    };
+  }, [gl, scene, onContextLost, onContextRestored]);
+
+  return null;
+}
+
 export default function GlbViewerCanvas({
   modelUrl,
   autoRotate,
@@ -100,6 +131,14 @@ export default function GlbViewerCanvas({
 }) {
   const [errored, setErrored] = useState(false);
   const [effectiveTier, setEffectiveTier] = useState<Exclude<RenderTier, "static">>(tier);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   if (errored) {
     return null;
@@ -115,11 +154,19 @@ export default function GlbViewerCanvas({
       <Canvas
         dpr={getCappedDpr(effectiveTier)}
         shadows={effectiveTier === "high"}
-        frameloop={active ? "always" : "never"}
+        frameloop={active ? (autoRotate ? "always" : "demand") : "never"}
         camera={{ position: [0, 0.8, 3.2], fov: 40 }}
-        gl={{ antialias: effectiveTier === "high", alpha: true }}
+        gl={{ antialias: effectiveTier === "high", alpha: true, powerPreference: "default" }}
         className="h-full w-full"
       >
+        <CanvasLifecycleGuard
+          onContextLost={() => {
+            if (mountedRef.current) onFallback();
+          }}
+          onContextRestored={() => {
+            if (mountedRef.current) setErrored(false);
+          }}
+        />
         <PerformanceMonitor onDecline={() => setEffectiveTier("medium")} />
         <ambientLight intensity={0.75} color="#FFF9F3" />
         <directionalLight position={[4, 6, 4]} intensity={1.1} castShadow={tier === "high"} />

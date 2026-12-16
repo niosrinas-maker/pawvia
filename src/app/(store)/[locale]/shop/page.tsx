@@ -9,6 +9,7 @@ import {
 } from "@/lib/supabase/catalog";
 import { getActiveCollections, getCollectionCounts } from "@/lib/supabase/collections";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
+import { getBreeds, getStoreSettings } from "@/lib/supabase/settings";
 import type { PetType, ProductCategory, ProductSize } from "@/types/db";
 import { CategoryBento } from "@/components/home/CategoryBento";
 import { CatalogClient } from "@/components/product/CatalogClient";
@@ -30,6 +31,7 @@ const SHOP_FILTER_KEYS = [
   "bestseller",
   "sale",
   "q",
+  "fits",
   "sort",
 ] as const;
 
@@ -88,27 +90,32 @@ export default async function ShopPage({
   const onlyBestSeller = readSingle(sp, "bestseller") === "1";
   const onlySale = readSingle(sp, "sale") === "1";
   const q = readSingle(sp, "q");
+  const fits = readSingle(sp, "fits");
   const sort = (readSingle(sp, "sort") as CatalogSort | undefined) ?? "featured";
 
-  const [initialResult, counts, collections, collectionCounts] = await Promise.all([
-    queryCatalogProducts({
-      category,
-      pet,
-      size,
-      color,
-      maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
-      onlyNew,
-      onlyBestSeller,
-      onlySale,
-      q,
-      sort,
-      page: 1,
-      limit: 8,
-    }),
-    getActiveCatalogCounts(),
-    getActiveCollections(),
-    getCollectionCounts(),
-  ]);
+  const [initialResult, counts, collections, collectionCounts, breeds, settings] =
+    await Promise.all([
+      queryCatalogProducts({
+        category,
+        pet,
+        size,
+        color,
+        maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
+        onlyNew,
+        onlyBestSeller,
+        onlySale,
+        q,
+        fits,
+        sort,
+        page: 1,
+        limit: 8,
+      }),
+      getActiveCatalogCounts(),
+      getActiveCollections(),
+      getCollectionCounts(),
+      getBreeds(),
+      getStoreSettings(),
+    ]);
 
   return (
     <>
@@ -124,6 +131,9 @@ export default async function ShopPage({
         subtitle={t("shopSubtitle")}
         initialResult={initialResult}
         counts={counts}
+        breeds={breeds}
+        bedClearanceCm={settings.sizing.bed_clearance_cm}
+        showSizeFinderStrip={true}
         initialParams={{
           category,
           pet,
@@ -134,6 +144,7 @@ export default async function ShopPage({
           onlyBestSeller,
           onlySale,
           q,
+          fits,
           sort,
         }}
       />

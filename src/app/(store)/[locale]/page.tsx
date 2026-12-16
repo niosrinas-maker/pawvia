@@ -74,7 +74,7 @@ export default async function HomePage({
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
         />
       ))}
-      <HeroSection locale={locale} />
+      <HeroSection locale={locale} featuredProduct={featured.products[0] ?? null} />
       <InfoMarquee locale={locale} />
       <PortalZoomSection
         collection={featuredCollection}

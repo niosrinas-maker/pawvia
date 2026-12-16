@@ -21,9 +21,11 @@ import type { AppLocale } from "@/lib/config";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
 import { formatKWD } from "@/lib/format/currency";
-import { calculateOrderTotals } from "@/lib/pricing";
+import { calculateOrderTotals, calculateSubscriptionUnitPrice } from "@/lib/pricing";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore, type CartItem } from "@/store/shop";
+import type { StoreSettingsBundle } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
@@ -35,6 +37,8 @@ interface CartContentProps {
   locale: AppLocale | string;
   compact?: boolean;
   livePaymentsEnabled?: boolean;
+  storeSettings?: StoreSettingsBundle;
+  isSignedIn?: boolean;
   onNavigate?: () => void;
 }
 
@@ -42,15 +46,20 @@ export function CartContent({
   locale,
   compact = false,
   livePaymentsEnabled = false,
+  storeSettings = DEFAULT_STORE_SETTINGS,
+  isSignedIn = false,
   onNavigate,
 }: CartContentProps) {
   const t = useTranslations("cart");
   const tProduct = useTranslations("product");
+  const tPdp = useTranslations("pdp");
   const { toast } = useToast();
 
   const cart = useShopStore((s) => s.cart);
   const appliedCoupon = useShopStore((s) => s.appliedCoupon);
+  const deliveryPreference = useShopStore((s) => s.deliveryPreference);
   const updateQuantity = useShopStore((s) => s.updateQuantity);
+  const updateCartItemPurchase = useShopStore((s) => s.updateCartItemPurchase);
   const syncVariantStock = useShopStore((s) => s.syncVariantStock);
   const removeFromCart = useShopStore((s) => s.removeFromCart);
   const toggleWishlist = useShopStore((s) => s.toggleWishlist);
@@ -94,11 +103,22 @@ export function CartContent({
           quantity: item.quantity,
           bundleWith: item.bundleWith,
           bundleDiscountPercent: item.bundleDiscountPercent,
+          purchaseType: item.purchaseType,
+          intervalWeeks: item.intervalWeeks,
+          isSubscribable: item.isSubscribable,
+          subscriptionDiscountPercent: item.subscriptionDiscountPercent,
+          expressEligible: item.expressEligible,
+          rewardPointsOverride: item.rewardPointsOverride,
         })),
-        deliveryType: "standard",
+        deliveryType: deliveryPreference === "express" && storeSettings.express.enabled ? "express" : "standard",
         coupon: appliedCoupon,
+        isSignedIn,
+        deliverySettings: storeSettings.delivery,
+        expressSettings: storeSettings.express,
+        rewardsSettings: storeSettings.rewards,
+        subscriptionSettings: storeSettings.subscription,
       }),
-    [cart, appliedCoupon],
+    [cart, appliedCoupon, deliveryPreference, isSignedIn, storeSettings],
   );
 
   const handleApplyCoupon = async () => {
@@ -249,9 +269,22 @@ export function CartContent({
         {cart.map((item) => {
           const name = isArabic ? item.nameAr : item.nameEn;
           const limit = item.maxStock ?? 50;
+          const isSub =
+            item.purchaseType === "subscription" &&
+            Boolean(item.isSubscribable) &&
+            storeSettings.subscription.enabled &&
+            isSignedIn;
+          const subPrice = calculateSubscriptionUnitPrice(
+            item.unitPriceKwd,
+            item.subscriptionDiscountPercent,
+            storeSettings.subscription.default_discount_percent,
+          );
+          const lineUnit = isSub ? subPrice.unitPriceKwd : item.unitPriceKwd;
+          const lineKey = `${item.productId}-${item.variantId ?? "base"}-${item.purchaseType ?? "one_time"}-${item.intervalWeeks ?? 0}`;
+
           return (
             <div
-              key={`${item.productId}-${item.variantId ?? "base"}`}
+              key={lineKey}
               className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -274,7 +307,7 @@ export function CartContent({
                   )}
                 </Link>
 
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-1">
                   <Link
                     href={`/product/${item.slug}`}
                     onClick={onNavigate}
@@ -285,9 +318,32 @@ export function CartContent({
                   <p className="text-xs text-chocolate-soft">
                     {[item.size, item.colorName].filter(Boolean).join(" · ") || "Standard"}
                   </p>
-                  <p dir="ltr" className="mt-0.5 inline-block text-xs font-bold text-chocolate">
-                    {formatKWD(item.unitPriceKwd, locale)}
+                  <p dir="ltr" className="inline-block text-xs font-bold text-chocolate">
+                    {formatKWD(lineUnit, locale)}
                   </p>
+
+                  {item.isSubscribable && storeSettings.subscription.enabled && isSignedIn && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCartItemPurchase(
+                            item.productId,
+                            item.variantId,
+                            item.purchaseType ?? "one_time",
+                            item.intervalWeeks,
+                            isSub ? "one_time" : "subscription",
+                            isSub ? undefined : (item.intervalWeeks ?? 4),
+                          )
+                        }
+                        className="rounded-full bg-peach px-2.5 py-0.5 text-[11px] font-bold text-espresso hover:bg-rose/40 cursor-pointer"
+                      >
+                        {isSub
+                          ? tPdp("subscribeEveryWeeks", { weeks: item.intervalWeeks ?? 4 })
+                          : tPdp("subscribeSave", { percent: subPrice.discountPercent })}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -297,7 +353,13 @@ export function CartContent({
                     type="button"
                     aria-label={t("decreaseQty")}
                     onClick={() =>
-                      updateQuantity(item.productId, item.variantId, item.quantity - 1)
+                      updateQuantity(
+                        item.productId,
+                        item.variantId,
+                        item.quantity - 1,
+                        item.purchaseType ?? "one_time",
+                        item.intervalWeeks,
+                      )
                     }
                     className="flex h-8 w-8 items-center justify-center rounded-full text-chocolate hover:bg-peach cursor-pointer"
                   >
@@ -311,7 +373,13 @@ export function CartContent({
                     aria-label={t("increaseQty")}
                     disabled={item.quantity >= limit}
                     onClick={() =>
-                      updateQuantity(item.productId, item.variantId, item.quantity + 1)
+                      updateQuantity(
+                        item.productId,
+                        item.variantId,
+                        item.quantity + 1,
+                        item.purchaseType ?? "one_time",
+                        item.intervalWeeks,
+                      )
                     }
                     className="flex h-8 w-8 items-center justify-center rounded-full text-chocolate hover:bg-peach disabled:opacity-40 cursor-pointer"
                   >
@@ -320,7 +388,7 @@ export function CartContent({
                 </div>
 
                 <span className="min-w-[80px] text-end text-sm font-bold text-chocolate">
-                  {formatKWD(item.unitPriceKwd * item.quantity, locale)}
+                  {formatKWD(lineUnit * item.quantity, locale)}
                 </span>
 
                 <div className="flex items-center gap-1">
@@ -335,7 +403,14 @@ export function CartContent({
                   </button>
                   <button
                     type="button"
-                    onClick={() => removeFromCart(item.productId, item.variantId)}
+                    onClick={() =>
+                      removeFromCart(
+                        item.productId,
+                        item.variantId,
+                        item.purchaseType ?? "one_time",
+                        item.intervalWeeks,
+                      )
+                    }
                     aria-label={t("removeItem")}
                     title={t("removeItem")}
                     className="flex h-8 w-8 items-center justify-center rounded-full bg-danger/10 text-danger hover:bg-danger/20 cursor-pointer"

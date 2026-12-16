@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { buildStoreMetadata } from "@/lib/seo";
-import { SizeCalculator } from "@/components/product/SizeCalculator";
+import { createSessionServerClient } from "@/lib/supabase/server";
+import { getBreeds, getStoreSettings } from "@/lib/supabase/settings";
+import { PetSizeFinder } from "@/components/product/PetSizeFinder";
 
 export async function generateMetadata({
   params,
@@ -25,7 +27,15 @@ export default async function SizeGuidePage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations("sizeGuide");
+  const [t, breeds, settings, sessionSb] = await Promise.all([
+    getTranslations("sizeGuide"),
+    getBreeds(),
+    getStoreSettings(),
+    createSessionServerClient(),
+  ]);
+  const isSignedIn = sessionSb
+    ? Boolean((await sessionSb.auth.getUser()).data.user)
+    : false;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
@@ -36,7 +46,12 @@ export default async function SizeGuidePage({
         <p className="mt-2 text-sm text-chocolate-soft sm:text-base">{t("pageSubtitle")}</p>
 
         <div className="mt-8">
-          <SizeCalculator locale={locale} />
+          <PetSizeFinder
+            locale={locale}
+            breeds={breeds}
+            bedClearanceCm={settings.sizing.bed_clearance_cm}
+            isSignedIn={isSignedIn}
+          />
         </div>
       </div>
     </main>

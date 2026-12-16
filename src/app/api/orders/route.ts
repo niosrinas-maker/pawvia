@@ -14,6 +14,8 @@ const createOrderRequestSchema = z.object({
       z.object({
         variant_id: z.string().uuid(),
         qty: z.number().int().min(1).max(50),
+        purchase_type: z.enum(["one_time", "subscription"]).optional().default("one_time"),
+        interval_weeks: z.union([z.literal(2), z.literal(4), z.literal(6)]).optional(),
       }),
     )
     .min(1),
@@ -36,6 +38,7 @@ const createOrderRequestSchema = z.object({
   map_lng: z.number().nullable().optional(),
   delivery_type: z.enum(["standard", "express", "scheduled"]),
   delivery_slot: z.string().trim().optional(),
+  express_requested: z.boolean().optional(),
   payment_method: z.enum(["knet", "apple_pay", "card", "cod", "whatsapp"]),
   coupon_code: z.string().trim().optional().nullable(),
   credit_used_kwd: z.number().min(0).optional().default(0),
@@ -187,6 +190,7 @@ export async function POST(request: NextRequest) {
       map_lng: payload.map_lng ?? null,
       delivery_type: payload.delivery_type,
       delivery_slot: payload.delivery_slot || null,
+      express_requested: payload.express_requested ?? payload.delivery_type === "express",
       payment_method: payload.payment_method,
       coupon_code: payload.coupon_code || null,
       credit_used_kwd: payload.credit_used_kwd ?? 0,

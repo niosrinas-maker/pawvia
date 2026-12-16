@@ -43,11 +43,13 @@ export async function GET(request: NextRequest) {
   const limit = Math.max(1, Math.min(24, Number(sp.get("limit") ?? "8") || 8));
 
   const tag = sp.get("tag")?.trim() || undefined;
+  const fits = sp.get("fits")?.trim() || undefined;
 
   const result = await queryCatalogProducts({
     category,
     pet,
     tag,
+    fits,
     size,
     color: sp.get("color") || undefined,
     minPrice: Number.isFinite(minPrice) ? minPrice : undefined,

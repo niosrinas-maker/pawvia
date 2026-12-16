@@ -39,6 +39,7 @@ Commercial bilingual (English & Arabic RTL) pet accessories online shop for Kuwa
    - [`supabase/migrations/0010_payments_and_order_hardening.sql`](./supabase/migrations/0010_payments_and_order_hardening.sql) — 15-minute `awaiting_payment` stock holds (`expires_at`, `release_expired_order_holds()`), random `public_token` order lookup + IP/phone rate limiting, `payment_events` raw webhook audit log, non-stackable & capped coupons + 35% global margin cap, COD 0.005 KWD rounding, and first-time COD helper.
    - [`supabase/migrations/0011_reliable_stock_holds.sql`](./supabase/migrations/0011_reliable_stock_holds.sql) — idempotent `release_expired_holds()` (`service_role`/`postgres`-only `SECURITY DEFINER`), read-only `get_effective_variant_stock()` for PDP/catalog/cart lazy availability, lazy release inside `create_order()`, and guarded 5-minute `pg_cron` scheduling.
    - [`supabase/migrations/0012_v2_home.sql`](./supabase/migrations/0012_v2_home.sql) — `collections` table + 6 seeded bilingual tiles, `collection_counts()` RPC (respecting expired payment holds), `pet_tips` table + 5 seeded tips, `product_media` table, and `products.key_spec_en`/`key_spec_ar`/`bundle_spotlight`.
+   - [`supabase/migrations/0013_v2_pdp.sql`](./supabase/migrations/0013_v2_pdp.sql) — `products` benefits/materials/care/express/subscription/rewards fields, `product_variants` dimensions & variant pricing + flexible uniqueness tuple, `store_settings`, `breeds` (25 Kuwait dog/cat breeds), `reward_points_ledger` + `my_reward_balance` + `redeem_points()`, `subscriptions` + owner RPCs, and extended `create_order()`.
    - **Enable `pg_cron` in Supabase**: In **Supabase Dashboard → Database → Extensions**, enable **`pg_cron`** before (or after re-running) `0011_reliable_stock_holds.sql` so expired 15-minute payment holds release every 5 minutes inside Postgres regardless of hosting cron limits.
 3. **Grant the `admin` role** to an existing Supabase Auth user (create the user in Supabase Authentication → Users first, then run):
    ```sql
@@ -73,6 +74,8 @@ To go live with **Tap Payments** or **MyFatoorah**:
    - In Tap / MyFatoorah merchant settings, register your production domain and place the gateway's `apple-developer-merchantid-domain-association` verification file under `public/.well-known/`.
 5. **Transactional Email Service**:
    - `src/lib/email/index.ts` defines `TransactionalEmailService` (`NoopTransactionalEmailService` placeholder). Wire Resend/Postmark/SES there when ready to send order confirmation emails.
+6. **Subscriptions & Future Recurring Billing**:
+   - Subscribe & Save schedules orders inside `public.subscriptions` with WhatsApp pre-dispatch confirmations and does **not** automatically charge stored payment instruments. Before building automated recurring charges later, verify merchant gateway card tokenization support (note that Kuwait KNET debit does not support unprompted merchant-initiated auto-charges).
 
 ## 5. Adding Products, 3D Presets & Replacing Demo Data
 

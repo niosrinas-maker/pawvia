@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  Award,
   Check,
   Copy,
   Gift,
@@ -10,15 +11,23 @@ import {
   MessageCircle,
   Package,
   PawPrint,
+  RefreshCw,
   Wallet,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import { BRAND_NAME_AR, STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
-import type { OrderRow, OrderStatus, PetProfileRow } from "@/types/db";
+import type {
+  OrderRow,
+  OrderStatus,
+  PetProfileRow,
+  StoreSettingsBundle,
+  SubscriptionRow,
+} from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormFields";
@@ -32,6 +41,9 @@ interface AccountClientProps {
   pets: PetProfileRow[];
   referralCode: string | null;
   creditBalanceKwd: number;
+  rewardBalancePoints?: number;
+  subscriptions?: SubscriptionRow[];
+  storeSettings?: StoreSettingsBundle;
 }
 
 const TIMELINE_STEPS: OrderStatus[] = [
@@ -48,6 +60,9 @@ export function AccountClient({
   pets,
   referralCode,
   creditBalanceKwd,
+  rewardBalancePoints = 0,
+  subscriptions = [],
+  storeSettings = DEFAULT_STORE_SETTINGS,
 }: AccountClientProps) {
   const t = useTranslations("account");
   const router = useRouter();
@@ -60,6 +75,8 @@ export function AccountClient({
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [redeeming, setRedeeming] = useState(false);
+  const [subBusyId, setSubBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     const primary = pets[0];
@@ -292,6 +309,179 @@ export function AccountClient({
           )}
         </div>
       </div>
+
+      {/* Reward Points Card */}
+      {(storeSettings.rewards.enabled || rewardBalancePoints > 0) && (
+        <div
+          data-testid="account-rewards-card"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-gold/45 bg-white p-6 shadow-paw-soft"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blush-deep">
+              <Award className="h-4 w-4" aria-hidden="true" />
+              <span>{t("rewardsTitle")}</span>
+            </div>
+            <p className="font-display text-2xl font-bold text-espresso">
+              {t("rewardsBalance", { points: rewardBalancePoints })}
+            </p>
+            <p className="text-xs text-chocolate-soft">
+              {t("rewardsRateNote", {
+                amount: formatKWD(storeSettings.rewards.kwd_per_100_points, locale),
+              })}
+            </p>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="md"
+            loading={redeeming}
+            disabled={!storeSettings.rewards.enabled || rewardBalancePoints < 100}
+            onClick={async () => {
+              setRedeeming(true);
+              try {
+                const res = await fetch("/api/account/rewards-redeem", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ points: 100 }),
+                });
+                const json = (await res.json()) as {
+                  result?: { redeemed_points?: number; credit_added_kwd?: number };
+                  error?: string;
+                };
+                if (!res.ok) {
+                  toast(json.error ?? "Could not redeem points.", "error");
+                  return;
+                }
+                toast(
+                  t("redeemSuccess", {
+                    points: json.result?.redeemed_points ?? 100,
+                    amount: formatKWD(Number(json.result?.credit_added_kwd ?? 1), locale),
+                  }),
+                );
+                router.refresh();
+              } finally {
+                setRedeeming(false);
+              }
+            }}
+          >
+            <span>{t("redeem100")}</span>
+          </Button>
+        </div>
+      )}
+
+      {/* My Subscriptions */}
+      {(storeSettings.subscription.enabled || subscriptions.length > 0) && (
+        <section data-testid="account-subscriptions" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-display text-2xl font-bold text-espresso">
+              <RefreshCw className="h-5 w-5 text-blush-deep" aria-hidden="true" />
+              <span>{t("subscriptionsTitle")}</span>
+            </h2>
+            <p className="text-xs text-chocolate-soft">{t("subBillingNote")}</p>
+          </div>
+
+          {subscriptions.length === 0 ? (
+            <div className="rounded-[24px] border border-espresso/10 bg-white p-6 text-center text-sm text-chocolate-soft shadow-paw-soft">
+              {t("noSubscriptions")}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {subscriptions.map((sub) => {
+                const firstItem = sub.items[0];
+                const title = firstItem
+                  ? locale === "ar"
+                    ? firstItem.name_ar
+                    : firstItem.name_en
+                  : "Pawvia Subscription";
+                const busy = subBusyId === sub.id;
+
+                const runSubAction = async (
+                  action: "pause" | "resume" | "skip" | "cancel",
+                ) => {
+                  setSubBusyId(sub.id);
+                  try {
+                    const res = await fetch("/api/account/subscriptions", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ id: sub.id, action }),
+                    });
+                    if (res.ok) {
+                      toast(t("subUpdatedToast"));
+                      router.refresh();
+                    }
+                  } finally {
+                    setSubBusyId(null);
+                  }
+                };
+
+                return (
+                  <div
+                    key={sub.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-espresso/10 bg-white p-5 shadow-paw-soft"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-display text-base font-bold text-espresso">
+                          {title}
+                        </p>
+                        <Badge variant={sub.status === "cancelled" ? "sale" : "bestseller"}>
+                          {sub.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-chocolate-soft">
+                        {t("subEveryWeeks", { weeks: sub.interval_weeks })} ·{" "}
+                        {sub.next_run_on
+                          ? t("subNextRun", { date: sub.next_run_on })
+                          : t("subNextPending")}
+                      </p>
+                    </div>
+
+                    {sub.status !== "cancelled" && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {sub.status === "active" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            loading={busy}
+                            onClick={() => void runSubAction("pause")}
+                          >
+                            {t("subPause")}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={busy}
+                            onClick={() => void runSubAction("resume")}
+                          >
+                            {t("subResume")}
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={busy}
+                          onClick={() => void runSubAction("skip")}
+                        >
+                          {t("subSkip")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={busy}
+                          onClick={() => void runSubAction("cancel")}
+                        >
+                          {t("subCancel")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Order History + Timeline */}
       <section className="space-y-4">

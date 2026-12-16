@@ -85,13 +85,39 @@ describe("SEO & Category URL Slug helpers", () => {
 
     expect(breadcrumbJsonLd["@type"]).toBe("BreadcrumbList");
     expect(productJsonLd["@type"]).toBe("Product");
-    expect(productJsonLd.offers.priceCurrency).toBe("KWD");
-    expect(productJsonLd.offers.price).toBe("3.900");
-    expect(productJsonLd.offers.priceValidUntil).toMatch(/^\d{4}-12-31$/);
-    expect(productJsonLd.offers.shippingDetails["@type"]).toBe("OfferShippingDetails");
-    expect(productJsonLd.offers.hasMerchantReturnPolicy["@type"]).toBe("MerchantReturnPolicy");
+    const offers = productJsonLd.offers as Record<string, unknown>;
+    expect(offers["@type"]).toBe("Offer");
+    expect(offers.priceCurrency).toBe("KWD");
+    expect(offers.price).toBe("3.900");
+    expect(offers.priceValidUntil).toMatch(/^\d{4}-12-31$/);
+    expect((offers.shippingDetails as Record<string, unknown>)["@type"]).toBe("OfferShippingDetails");
+    expect((offers.hasMerchantReturnPolicy as Record<string, unknown>)["@type"]).toBe(
+      "MerchantReturnPolicy",
+    );
     expect(productJsonLd.aggregateRating).toBeUndefined();
     expect(productJsonLd.review).toBeUndefined();
+
+    // Multi-price variants emit AggregateOffer with lowPrice / highPrice
+    const multiPriceProduct = {
+      ...nordic,
+      product_variants: nordic.product_variants.map((v, i) => ({
+        ...v,
+        price_kwd: i === 0 ? 4.0 : 6.0,
+        sale_price_kwd: null,
+      })),
+    };
+    const { productJsonLd: aggJsonLd } = buildProductJsonLd({
+      product: multiPriceProduct,
+      locale: "en",
+      categoryLabel: "Clothing & Winter Wear",
+      images: ["/demo/crops/nordic-front.webp"],
+      reviews: [],
+      ratingSummary: null,
+    });
+    const aggOffers = aggJsonLd.offers as Record<string, unknown>;
+    expect(aggOffers["@type"]).toBe("AggregateOffer");
+    expect(aggOffers.lowPrice).toBe("4.000");
+    expect(aggOffers.highPrice).toBe("6.000");
 
     const { productJsonLd: reviewedJsonLd } = buildProductJsonLd({
       product: nordic,

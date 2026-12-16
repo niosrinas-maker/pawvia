@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/cn";
 import type { AppLocale } from "@/lib/config";
 import { localizeColorName } from "@/lib/format/colors";
+import { formatDimensionsPair, type DimensionUnit } from "@/lib/format/dimensions";
+import { resolveVariantPrices } from "@/lib/pricing";
 import { getCategoryVariantSchema } from "@/lib/variants";
 import type { ProductVariantRow, ProductWithVariants } from "@/types/db";
 import { Price } from "@/components/ui/Price";
@@ -79,7 +81,10 @@ interface VariantPickerProps {
   onColorChange: (hex: string) => void;
   selectedSize: string;
   onSizeChange: (size: string) => void;
+  unit?: DimensionUnit;
+  onUnitChange?: (unit: DimensionUnit) => void;
   compact?: boolean;
+  hidePriceHeader?: boolean;
   sizeChipsRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -90,10 +95,14 @@ export function VariantPicker({
   onColorChange,
   selectedSize,
   onSizeChange,
+  unit = "in",
+  onUnitChange,
   compact = false,
+  hidePriceHeader = false,
   sizeChipsRef,
 }: VariantPickerProps) {
   const t = useTranslations("product");
+  const tPdp = useTranslations("pdp");
   const isArabic = locale === "ar";
   const variants = product.product_variants ?? [];
   const optionSchema = getCategoryVariantSchema(product.category);
@@ -111,48 +120,55 @@ export function VariantPicker({
   const activeSku = chosenVariant?.sku ?? selectedColorVariant?.sku ?? product.sku;
   const activeStock = chosenVariant?.stock_qty ?? null;
   const lowThreshold = chosenVariant?.low_stock_threshold ?? 3;
+  const variantPrice = resolveVariantPrices(product, chosenVariant);
+
+  const hasDimensionVariants = variantsForColor.some(
+    (v) => v.dimension_label || (typeof v.length_cm === "number" && v.length_cm > 0),
+  );
 
   return (
     <div className={cn("text-start", compact ? "space-y-3.5" : "space-y-4")}>
-      {/* Price + Stock State + SKU Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Price
-          priceKwd={product.price_kwd}
-          salePriceKwd={product.sale_price_kwd}
-          locale={locale}
-          size={compact ? "md" : "lg"}
-        />
+      {/* Price + Stock State + SKU Header (shown in Quick Add; PDP can show own buy box header or share) */}
+      {!hidePriceHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Price
+            priceKwd={variantPrice.basePriceKwd}
+            salePriceKwd={variantPrice.salePriceKwd}
+            locale={locale}
+            size={compact ? "md" : "lg"}
+          />
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {chosenVariant ? (
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-0.5 font-bold",
-                activeStock === 0
-                  ? "bg-danger/10 text-danger"
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {chosenVariant ? (
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 font-bold",
+                  activeStock === 0
+                    ? "bg-danger/10 text-danger"
+                    : activeStock !== null && activeStock <= lowThreshold
+                      ? "bg-warning/15 text-espresso"
+                      : "bg-success/15 text-espresso",
+                )}
+              >
+                {activeStock === 0
+                  ? t("outOfStock")
                   : activeStock !== null && activeStock <= lowThreshold
-                    ? "bg-warning/15 text-espresso"
-                    : "bg-success/15 text-espresso",
-              )}
-            >
-              {activeStock === 0
-                ? t("outOfStock")
-                : activeStock !== null && activeStock <= lowThreshold
-                  ? t("onlyLeft", { count: activeStock })
-                  : t("inStock")}
-            </span>
-          ) : (
-            requiresExplicitSize && (
-              <span className="rounded-full bg-peach px-2.5 py-0.5 font-semibold text-espresso">
-                {t("selectSizeCta")}
+                    ? t("onlyLeft", { count: activeStock })
+                    : t("inStock")}
               </span>
-            )
-          )}
-          <span className="font-mono text-[11px] text-chocolate-soft" dir="ltr">
-            {t("skuLabel")}: {activeSku}
-          </span>
+            ) : (
+              requiresExplicitSize && (
+                <span className="rounded-full bg-peach px-2.5 py-0.5 font-semibold text-espresso">
+                  {t("selectSizeCta")}
+                </span>
+              )
+            )}
+            <span className="font-mono text-[11px] text-chocolate-soft" dir="ltr">
+              {t("skuLabel")}: {activeSku}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Color Swatches */}
       {uniqueColors.length > 0 && (
@@ -165,7 +181,7 @@ export function VariantPicker({
                 : ""}
             </span>
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {uniqueColors.map((v) => {
               const colorLabel = localizeColorName(v.color_name, locale);
               return (
@@ -183,17 +199,58 @@ export function VariantPicker({
         </div>
       )}
 
-      {/* Size / Option Pills (hidden when single variant) */}
+      {/* Size / Dimension Pills (hidden when single variant) */}
       {!singleOptionOnly && variantsForColor.length > 0 && (
         <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
-            {isArabic ? optionSchema.optionLabelAr : optionSchema.optionLabelEn}
-            {chosenVariant ? `: ${chosenVariant.size}` : ""}
-          </p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
+              {hasDimensionVariants
+                ? tPdp("dimensionsLabel")
+                : isArabic
+                  ? optionSchema.optionLabelAr
+                  : optionSchema.optionLabelEn}
+              :{" "}
+              <span className="text-espresso">
+                {chosenVariant?.size ?? (requiresExplicitSize ? tPdp("chooseSizeHint") : "")}
+              </span>
+            </p>
+
+            {hasDimensionVariants && onUnitChange && (
+              <div className="inline-flex items-center gap-1 rounded-full border border-espresso/15 bg-cream p-0.5 text-[11px] font-bold">
+                {(["in", "cm"] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    aria-pressed={unit === u}
+                    onClick={() => onUnitChange(u)}
+                    className={cn(
+                      "min-h-[30px] rounded-full px-2.5 py-0.5 uppercase cursor-pointer transition-colors",
+                      unit === u ? "bg-espresso text-cream" : "text-espresso hover:bg-peach",
+                    )}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div ref={sizeChipsRef} className="flex flex-wrap gap-2">
             {variantsForColor.map((v) => {
               const isOut = v.stock_qty <= 0;
               const active = chosenVariant?.id === v.id;
+              const dimFmt =
+                v.dimension_label || (typeof v.length_cm === "number" && v.length_cm > 0)
+                  ? formatDimensionsPair({
+                      lengthCm: v.length_cm,
+                      widthCm: v.width_cm,
+                      heightCm: v.height_cm,
+                      dimensionLabel: v.dimension_label,
+                      unit,
+                      locale,
+                    })
+                  : null;
+
               return (
                 <button
                   key={v.id}
@@ -201,15 +258,33 @@ export function VariantPicker({
                   disabled={isOut}
                   aria-pressed={active}
                   onClick={() => onSizeChange(v.size)}
+                  data-testid={`variant-pill-${v.size}`}
                   className={cn(
-                    "min-h-[40px] min-w-[48px] rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-deep",
+                    "min-h-[44px] min-w-[52px] rounded-full border px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-deep sm:text-sm",
                     active
                       ? "border-espresso bg-espresso text-cream shadow-paw-soft"
-                      : "border-espresso/15 bg-peach/50 text-espresso hover:bg-peach",
+                      : "border-espresso/15 bg-white text-espresso hover:bg-peach",
                     isOut && "cursor-not-allowed opacity-40 line-through",
                   )}
                 >
-                  {v.size}
+                  {dimFmt && dimFmt.primary ? (
+                    <span className="flex flex-col items-center leading-tight">
+                      <bdi dir="ltr">{dimFmt.primary}</bdi>
+                      {dimFmt.secondary && (
+                        <bdi
+                          dir="ltr"
+                          className={cn(
+                            "text-[10px] font-medium",
+                            active ? "text-cream/85" : "text-chocolate-soft",
+                          )}
+                        >
+                          {dimFmt.secondary}
+                        </bdi>
+                      )}
+                    </span>
+                  ) : (
+                    <span>{v.size}</span>
+                  )}
                 </button>
               );
             })}

@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   if (ids.length === 0) {
     return NextResponse.json(
       { availability: {} },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "public, max-age=15, stale-while-revalidate=30" } },
     );
   }
 
@@ -27,6 +27,6 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json(
     { availability },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "public, max-age=15, stale-while-revalidate=30" } },
   );
 }

@@ -12,16 +12,22 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { ArrowRight, Smartphone } from "lucide-react";
+import { ArrowRight, Rotate3d, Smartphone } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { STORE_CONFIG } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import { getRenderTier, type RenderTier } from "@/lib/three/render-tier";
 import { useShopStore } from "@/store/shop";
+import type { ProductWithVariants } from "@/types/db";
 import { HeroStageStatic } from "@/components/three/HeroStageStatic";
 import { PawGlyph } from "@/components/ui/PawviaWordmark";
 
 const LazyHeroStageCanvas = dynamic(() => import("@/components/three/HeroStageCanvas"), {
+  ssr: false,
+});
+
+const LazyHeroSpinDialog = dynamic(() => import("@/components/three/HeroSpinDialog"), {
   ssr: false,
 });
 
@@ -84,9 +90,11 @@ function useNeedsMotionPermission(): boolean {
 export function HeroStageContainer({
   isRtl,
   locale = "en",
+  featuredProduct = null,
 }: {
   isRtl: boolean;
   locale?: string;
+  featuredProduct?: ProductWithVariants | null;
 }) {
   const t = useTranslations("hero");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -98,6 +106,15 @@ export function HeroStageContainer({
   const [idleReady, setIdleReady] = useState(false);
   const [canvasLoaded, setCanvasLoaded] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [view360Open, setView360Open] = useState(false);
+
+  const spinFrameCount = (featuredProduct?.product_media ?? []).filter(
+    (m) => m.kind === "spin_frame",
+  ).length;
+  const qualifies360 = Boolean(
+    featuredProduct &&
+      (spinFrameCount >= STORE_CONFIG.minSpinFrames || featuredProduct.model_3d_url),
+  );
   const [inView, setInView] = useState(true);
   const [tabVisible, setTabVisible] = useState(true);
   const [staticPointerTarget, setStaticPointerTarget] = useState({ x: 0, y: 0 });
@@ -261,15 +278,38 @@ export function HeroStageContainer({
       className="relative h-[288px] w-full rounded-[28px] bg-[radial-gradient(circle_at_center,rgba(253,232,228,0.85)_0%,rgba(255,249,243,0)_74%)] focus-visible:outline-2 focus-visible:outline-blush-deep sm:h-[400px] lg:h-[480px]"
     >
       {/* Interactive Real Product Chip linking to PDP across all render tiers */}
-      <Link
-        href="/product/nordic-fair-isle-knit-sweater"
-        data-testid="hero-product-chip"
-        className="absolute top-1.5 start-2 z-20 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-chocolate/12 bg-white/95 px-3 py-1 text-xs font-bold text-chocolate shadow-paw-card backdrop-blur-xs transition-colors hover:bg-peach sm:top-3 sm:start-3 sm:min-h-10 sm:px-3.5 sm:py-1.5"
-      >
-        <PawGlyph className="h-3.5 w-3.5 shrink-0 text-blush-deep" />
-        <span>{t("featuredChip", { price: nordicPriceLabel })}</span>
-        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-blush-deep rtl:rotate-180" aria-hidden="true" />
-      </Link>
+      <div className="absolute top-1.5 start-2 z-20 flex flex-wrap items-center gap-2 sm:top-3 sm:start-3">
+        <Link
+          href="/product/nordic-fair-isle-knit-sweater"
+          data-testid="hero-product-chip"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-chocolate/12 bg-white/95 px-3 py-1 text-xs font-bold text-chocolate shadow-paw-card backdrop-blur-xs transition-colors hover:bg-peach sm:min-h-10 sm:px-3.5 sm:py-1.5"
+        >
+          <PawGlyph className="h-3.5 w-3.5 shrink-0 text-blush-deep" />
+          <span>{t("featuredChip", { price: nordicPriceLabel })}</span>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-blush-deep rtl:rotate-180" aria-hidden="true" />
+        </Link>
+
+        {qualifies360 && featuredProduct && (
+          <button
+            type="button"
+            onClick={() => setView360Open(true)}
+            data-testid="hero-view-360-btn"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-espresso px-3 py-1 text-xs font-bold text-cream shadow-paw-card hover:bg-[#2d1a11] cursor-pointer sm:min-h-10"
+          >
+            <Rotate3d className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("view360Chip")}</span>
+          </button>
+        )}
+      </div>
+
+      {view360Open && featuredProduct && (
+        <LazyHeroSpinDialog
+          open={view360Open}
+          onClose={() => setView360Open(false)}
+          product={featuredProduct}
+          locale={locale}
+        />
+      )}
 
       {/* Static poster always renders immediately for instant LCP and zero CLS */}
       <div

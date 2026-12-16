@@ -1,7 +1,8 @@
-import type {
-  InputHTMLAttributes,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
+import {
+  useId,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "@/lib/cn";
 
@@ -18,15 +19,18 @@ interface FieldWrapperProps {
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement>, FieldWrapperProps {}
 
 export function Input({ label, error, hint, id, className, ...props }: InputProps) {
+  const generatedId = useId();
+  const fieldId = id ?? generatedId;
+
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <label htmlFor={id} className="text-sm font-semibold text-chocolate text-start">
+        <label htmlFor={fieldId} className="text-sm font-semibold text-chocolate text-start">
           {label}
         </label>
       )}
       <input
-        id={id}
+        id={fieldId}
         aria-invalid={Boolean(error)}
         className={cn(BASE_FIELD_CLASS, error && "border-danger", className)}
         {...props}
@@ -43,15 +47,18 @@ export function Input({ label, error, hint, id, className, ...props }: InputProp
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement>, FieldWrapperProps {}
 
 export function Select({ label, error, hint, id, className, children, ...props }: SelectProps) {
+  const generatedId = useId();
+  const fieldId = id ?? generatedId;
+
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <label htmlFor={id} className="text-sm font-semibold text-chocolate text-start">
+        <label htmlFor={fieldId} className="text-sm font-semibold text-chocolate text-start">
           {label}
         </label>
       )}
       <select
-        id={id}
+        id={fieldId}
         aria-invalid={Boolean(error)}
         className={cn(BASE_FIELD_CLASS, error && "border-danger", className)}
         {...props}
@@ -72,15 +79,18 @@ export interface TextareaProps
     FieldWrapperProps {}
 
 export function Textarea({ label, error, hint, id, className, rows = 3, ...props }: TextareaProps) {
+  const generatedId = useId();
+  const fieldId = id ?? generatedId;
+
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <label htmlFor={id} className="text-sm font-semibold text-chocolate text-start">
+        <label htmlFor={fieldId} className="text-sm font-semibold text-chocolate text-start">
           {label}
         </label>
       )}
       <textarea
-        id={id}
+        id={fieldId}
         rows={rows}
         aria-invalid={Boolean(error)}
         className={cn(BASE_FIELD_CLASS, "resize-y", error && "border-danger", className)}

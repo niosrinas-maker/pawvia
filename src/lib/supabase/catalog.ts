@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
 import { shouldShowDemoContent } from "@/lib/env";
+import { doesProductFitParam } from "@/lib/size-finder";
 import { attachProductMedia } from "@/lib/supabase/media";
 import { attachRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient } from "@/lib/supabase/server";
@@ -14,6 +15,7 @@ export interface CatalogFilters {
   category?: ProductCategory;
   pet?: PetType;
   tag?: string;
+  fits?: string;
   size?: ProductSize;
   color?: string;
   minPrice?: number;
@@ -96,6 +98,10 @@ export function applyCatalogFiltersInMemory(
     filtered = filtered.filter((p) =>
       p.product_variants.some((v) => v.size === targetSize && v.stock_qty > 0),
     );
+  }
+  if (filters.fits) {
+    const fitsTarget = filters.fits;
+    filtered = filtered.filter((p) => doesProductFitParam(p, fitsTarget));
   }
   if (filters.color) {
     const targetColor = filters.color.toLowerCase();

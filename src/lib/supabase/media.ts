@@ -5,14 +5,43 @@ import type { ProductMediaRow, ProductWithVariants } from "@/types/db";
 const DEMO_BY_SLUG = new Map(DEMO_PRODUCTS.map((p) => [p.slug, p]));
 
 function applyPre0012Fallback(product: ProductWithVariants): ProductWithVariants {
-  if (product.key_spec_en !== undefined) return product;
   const demo = DEMO_BY_SLUG.get(product.slug);
   if (!demo) return product;
   return {
     ...product,
-    key_spec_en: demo.key_spec_en ?? null,
-    key_spec_ar: demo.key_spec_ar ?? null,
+    key_spec_en:
+      product.key_spec_en !== undefined ? product.key_spec_en : (demo.key_spec_en ?? null),
+    key_spec_ar:
+      product.key_spec_ar !== undefined ? product.key_spec_ar : (demo.key_spec_ar ?? null),
     bundle_spotlight: product.bundle_spotlight ?? demo.bundle_spotlight ?? false,
+    highlights_en:
+      product.highlights_en && product.highlights_en.length > 0
+        ? product.highlights_en
+        : (demo.highlights_en ?? []),
+    highlights_ar:
+      product.highlights_ar && product.highlights_ar.length > 0
+        ? product.highlights_ar
+        : (demo.highlights_ar ?? []),
+    materials_en: product.materials_en ?? demo.materials_en ?? null,
+    materials_ar: product.materials_ar ?? demo.materials_ar ?? null,
+    care_en: product.care_en ?? demo.care_en ?? null,
+    care_ar: product.care_ar ?? demo.care_ar ?? null,
+    express_eligible:
+      product.express_eligible !== undefined
+        ? product.express_eligible
+        : Boolean(demo.express_eligible),
+    is_subscribable:
+      product.is_subscribable !== undefined
+        ? product.is_subscribable
+        : Boolean(demo.is_subscribable),
+    subscription_discount_percent:
+      product.subscription_discount_percent !== undefined
+        ? product.subscription_discount_percent
+        : (demo.subscription_discount_percent ?? null),
+    reward_points:
+      product.reward_points !== undefined
+        ? product.reward_points
+        : (demo.reward_points ?? null),
   };
 }
 

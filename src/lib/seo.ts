@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BRAND_NAME_AR, STORE_CONFIG, categoryToUrlSlug } from "@/lib/config";
+import { resolveVariantPrices } from "@/lib/pricing";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import type { ProductWithVariants, ReviewRow } from "@/types/db";
 
@@ -212,9 +213,15 @@ export function buildProductJsonLd(params: {
     ? product.sale_price_kwd
     : product.price_kwd;
 
-  const totalStock = (product.product_variants ?? []).reduce((sum, v) => sum + v.stock_qty, 0);
+  const variants = product.product_variants ?? [];
+  const variantPrices = variants.map((v) => resolveVariantPrices(product, v).effectivePriceKwd);
+  const minVariantPrice = variantPrices.length > 0 ? Math.min(...variantPrices) : effectivePrice;
+  const maxVariantPrice = variantPrices.length > 0 ? Math.max(...variantPrices) : effectivePrice;
+  const hasPriceRange = variants.length > 1 && minVariantPrice < maxVariantPrice;
+
+  const totalStock = variants.reduce((sum, v) => sum + v.stock_qty, 0);
   const shippingRateKwd =
-    effectivePrice >= STORE_CONFIG.freeDeliveryThresholdKwd
+    minVariantPrice >= STORE_CONFIG.freeDeliveryThresholdKwd
       ? 0
       : STORE_CONFIG.standardDeliveryFeeKwd;
 
@@ -272,55 +279,70 @@ export function buildProductJsonLd(params: {
         }
       : {}),
     ...(reviewEntities ? { review: reviewEntities } : {}),
-    offers: {
-      "@type": "Offer",
-      url: productUrl,
-      priceCurrency: "KWD",
-      price: effectivePrice.toFixed(3),
-      availability:
-        totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      itemCondition: "https://schema.org/NewCondition",
-      ...(hasSale ? { priceValidUntil: `${priceValidUntilYear}-12-31` } : {}),
-      seller: {
-        "@type": "Organization",
-        name: brandName,
-      },
-      shippingDetails: {
-        "@type": "OfferShippingDetails",
-        shippingRate: {
-          "@type": "MonetaryAmount",
-          value: shippingRateKwd.toFixed(3),
-          currency: "KWD",
-        },
-        shippingDestination: {
-          "@type": "DefinedRegion",
-          addressCountry: "KW",
-        },
-        deliveryTime: {
-          "@type": "ShippingDeliveryTime",
-          handlingTime: {
-            "@type": "QuantitativeValue",
-            minValue: 0,
-            maxValue: 1,
-            unitCode: "DAY",
+    offers: hasPriceRange
+      ? {
+          "@type": "AggregateOffer",
+          url: productUrl,
+          priceCurrency: "KWD",
+          lowPrice: minVariantPrice.toFixed(3),
+          highPrice: maxVariantPrice.toFixed(3),
+          offerCount: variants.length,
+          availability:
+            totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          seller: {
+            "@type": "Organization",
+            name: brandName,
           },
-          transitTime: {
-            "@type": "QuantitativeValue",
-            minValue: 0,
-            maxValue: 1,
-            unitCode: "DAY",
+        }
+      : {
+          "@type": "Offer",
+          url: productUrl,
+          priceCurrency: "KWD",
+          price: minVariantPrice.toFixed(3),
+          availability:
+            totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          itemCondition: "https://schema.org/NewCondition",
+          ...(hasSale ? { priceValidUntil: `${priceValidUntilYear}-12-31` } : {}),
+          seller: {
+            "@type": "Organization",
+            name: brandName,
+          },
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            shippingRate: {
+              "@type": "MonetaryAmount",
+              value: shippingRateKwd.toFixed(3),
+              currency: "KWD",
+            },
+            shippingDestination: {
+              "@type": "DefinedRegion",
+              addressCountry: "KW",
+            },
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              handlingTime: {
+                "@type": "QuantitativeValue",
+                minValue: 0,
+                maxValue: 1,
+                unitCode: "DAY",
+              },
+              transitTime: {
+                "@type": "QuantitativeValue",
+                minValue: 0,
+                maxValue: 1,
+                unitCode: "DAY",
+              },
+            },
+          },
+          hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy",
+            applicableCountry: "KW",
+            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+            merchantReturnDays: 7,
+            returnMethod: "https://schema.org/ReturnByMail",
+            returnFees: "https://schema.org/ReturnShippingFees",
           },
         },
-      },
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: "KW",
-        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-        merchantReturnDays: 7,
-        returnMethod: "https://schema.org/ReturnByMail",
-        returnFees: "https://schema.org/ReturnShippingFees",
-      },
-    },
   };
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([

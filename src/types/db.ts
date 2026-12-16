@@ -89,6 +89,16 @@ export type ProductRow = {
   key_spec_en?: string | null;
   key_spec_ar?: string | null;
   bundle_spotlight?: boolean;
+  highlights_en?: string[];
+  highlights_ar?: string[];
+  materials_en?: string | null;
+  materials_ar?: string | null;
+  care_en?: string | null;
+  care_ar?: string | null;
+  reward_points?: number | null;
+  express_eligible?: boolean;
+  is_subscribable?: boolean;
+  subscription_discount_percent?: number | null;
   is_new: boolean;
   is_best_seller: boolean;
   is_featured: boolean;
@@ -106,6 +116,13 @@ export type ProductVariantRow = {
   stock_qty: number;
   sku: string;
   low_stock_threshold: number;
+  dimension_label?: string | null;
+  length_cm?: number | null;
+  width_cm?: number | null;
+  height_cm?: number | null;
+  price_kwd?: number | null;
+  sale_price_kwd?: number | null;
+  image_media_id?: string | null;
 };
 
 export type ProductWithVariants = ProductRow & {
@@ -151,6 +168,101 @@ export type PetTipRow = {
   cta_href: string;
   sort_order: number;
   is_active: boolean;
+};
+
+export type DeliverySettings = {
+  standard_fee_kwd: number;
+  free_threshold_kwd: number;
+};
+
+export type ExpressSettings = {
+  enabled: boolean;
+  fee_kwd: number;
+  cutoff_time: string;
+  service_hours: string;
+  area_slugs: string[];
+  promise_minutes: number | null;
+};
+
+export type RewardsSettings = {
+  enabled: boolean;
+  points_per_kwd: number;
+  kwd_per_100_points: number;
+};
+
+export type SubscriptionSettings = {
+  enabled: boolean;
+  intervals: Array<2 | 4 | 6>;
+  default_discount_percent: number;
+};
+
+export type SizingSettings = {
+  bed_clearance_cm: number;
+};
+
+export type StoreSettingsBundle = {
+  delivery: DeliverySettings;
+  express: ExpressSettings;
+  rewards: RewardsSettings;
+  subscription: SubscriptionSettings;
+  sizing: SizingSettings;
+};
+
+export type StoreSettingRow = {
+  key: string;
+  value: Record<string, unknown>;
+  updated_at: string;
+};
+
+export type BreedRow = {
+  id: string;
+  species: "dog" | "cat";
+  slug: string;
+  name_en: string;
+  name_ar: string;
+  size_class: string;
+  weight_kg_min: number;
+  weight_kg_max: number;
+  chest_cm_typical: number;
+  back_cm_typical: number;
+  neck_cm_typical: number;
+  length_cm_typical: number;
+  is_verified: boolean;
+};
+
+export type RewardPointsLedgerRow = {
+  id: string;
+  user_id: string;
+  order_id: string | null;
+  points: number;
+  kind: "earn" | "redeem" | "adjust" | "expire";
+  note: string;
+  created_at: string;
+};
+
+export type SubscriptionItemSnapshot = {
+  product_id: string;
+  variant_id: string | null;
+  slug: string;
+  name_en: string;
+  name_ar: string;
+  size: string | null;
+  color_name: string | null;
+  quantity: number;
+  interval_weeks: 2 | 4 | 6;
+  unit_price_kwd: number;
+};
+
+export type SubscriptionRow = {
+  id: string;
+  user_id: string;
+  source_order_id: string | null;
+  items: SubscriptionItemSnapshot[];
+  interval_weeks: 2 | 4 | 6;
+  next_run_on: string | null;
+  status: "active" | "paused" | "cancelled";
+  address: Record<string, unknown>;
+  created_at: string;
 };
 
 export type ProductMediaKind =
@@ -232,6 +344,8 @@ export type OrderRow = {
   gateway_ref: string | null;
   public_token?: string;
   expires_at?: string | null;
+  reward_points_earned?: number;
+  express_requested?: boolean;
   created_at: string;
 };
 
@@ -514,10 +628,44 @@ export type Database = {
         Update: Partial<Omit<ProductMediaRow, "id">>;
         Relationships: [];
       };
+      store_settings: {
+        Row: StoreSettingRow;
+        Insert: Omit<StoreSettingRow, "updated_at"> & { updated_at?: string };
+        Update: Partial<StoreSettingRow>;
+        Relationships: [];
+      };
+      breeds: {
+        Row: BreedRow;
+        Insert: Omit<BreedRow, "id"> & { id?: string };
+        Update: Partial<Omit<BreedRow, "id">>;
+        Relationships: [];
+      };
+      reward_points_ledger: {
+        Row: RewardPointsLedgerRow;
+        Insert: Omit<RewardPointsLedgerRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<RewardPointsLedgerRow, "id">>;
+        Relationships: [];
+      };
+      subscriptions: {
+        Row: SubscriptionRow;
+        Insert: Omit<SubscriptionRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<SubscriptionRow, "id">>;
+        Relationships: [];
+      };
     };
     Views: {
       product_rating_summary: {
         Row: ProductRatingSummary;
+        Relationships: [];
+      };
+      my_reward_balance: {
+        Row: { user_id: string; balance_points: number };
         Relationships: [];
       };
     };
@@ -595,6 +743,30 @@ export type Database = {
       };
       claim_referral_code: {
         Args: { p_code: string };
+        Returns: boolean;
+      };
+      redeem_points: {
+        Args: { p_points: number };
+        Returns: {
+          redeemed_points: number;
+          credit_added_kwd: number;
+          remaining_points: number;
+        };
+      };
+      pause_subscription: {
+        Args: { p_id: string };
+        Returns: boolean;
+      };
+      resume_subscription: {
+        Args: { p_id: string };
+        Returns: boolean;
+      };
+      skip_next_delivery: {
+        Args: { p_id: string };
+        Returns: string;
+      };
+      cancel_subscription: {
+        Args: { p_id: string };
         Returns: boolean;
       };
     };

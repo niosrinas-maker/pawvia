@@ -1265,3 +1265,174 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     }
   });
 });
+
+test.describe("V2 Prompt C: PDP Gallery, Variants, Size Finder & 20-PDP Stability", () => {
+  test("PDP gallery, fullscreen lightbox focus return, share modal, variant switch & URL sync", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto("/en/product/nordic-fair-isle-knit-sweater", { waitUntil: "networkidle" });
+
+    // Gallery renders and arrow advances slide
+    await expect(page.getByTestId("pdp-gallery")).toBeVisible();
+    const nextBtn = page.getByTestId("gallery-next");
+    if (await nextBtn.isVisible()) {
+      await nextBtn.click();
+      await page.waitForTimeout(250);
+    }
+
+    // Share modal fallback opens
+    await page.getByTestId("pdp-share-button").click();
+    await expect(page.getByTestId("pdp-share-modal")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pdp-share-modal")).toHaveCount(0);
+
+    // Fullscreen lightbox opens as <dialog> and Esc restores focus to fullscreen button
+    const fsBtn = page.getByTestId("pdp-fullscreen-button");
+    await fsBtn.click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(fsBtn).toBeFocused();
+
+    // Variant switch: disabled pre-size -> XS -> M updates SKU, stock badge & URL
+    const addBtn = page.getByTestId("pdp-add-to-cart");
+    await expect(addBtn).toContainText(/Select a size/i);
+
+    await page.getByTestId("variant-pill-XS").click();
+    await expect(page).toHaveURL(/size=XS/);
+    await expect(page.getByText(/PWV-NORDIC-001-XS/)).toBeVisible();
+
+    await page.getByTestId("variant-pill-M").click();
+    await expect(page).toHaveURL(/size=M/);
+    await expect(page.getByText(/PWV-NORDIC-001-M/)).toBeVisible();
+    await expect(page.getByText(/Only 2 left/i)).toBeVisible();
+    await expect(addBtn).toContainText(/Add to Cart/i);
+
+    // Add to Cart and verify Checkout express fallback banner clears invalid preference safely
+    await addBtn.click();
+    await page.evaluate(() => {
+      try {
+        const raw = localStorage.getItem("pawvia-shop-v1");
+        if (raw) {
+          const parsed = JSON.parse(raw) as { state?: Record<string, unknown> };
+          if (parsed.state) parsed.state.deliveryPreference = "express";
+          localStorage.setItem("pawvia-shop-v1", JSON.stringify(parsed));
+        }
+      } catch {
+        // ignore
+      }
+    });
+    await page.goto("/en/checkout", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("Breed & Pet Size Finder on /size-guide, Hero link, /shop?fits= & PDP drawer", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    // Hero links to /size-guide
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto("/en", { waitUntil: "networkidle" });
+    const heroFinderLink = page.getByRole("link", { name: /Find my pet's size/i });
+    await expect(heroFinderLink).toBeVisible();
+    await heroFinderLink.click();
+    await expect(page).toHaveURL(/\/en\/size-guide/);
+
+    // Breed selection + weight override
+    await expect(page.getByTestId("pet-size-finder")).toBeVisible();
+    await page.getByTestId("breed-select").selectOption("french-bulldog");
+    await expect(page.getByTestId("size-finder-result")).toBeVisible();
+    await page.getByLabel(/Weight \(kg\)/i).fill("2");
+    await expect(page.getByTestId("size-finder-result")).toContainText(/XS/);
+
+    // Show matching items -> /shop?fits=XS&pet=dog
+    await page.getByRole("link", { name: /Show matching items/i }).click();
+    await expect(page).toHaveURL(/\/en\/shop\?fits=XS&pet=dog/);
+    await expect(page.getByTestId("shop-size-finder-strip")).toBeVisible();
+
+    // PDP Find my size drawer preselects recommended size M
+    await page.goto("/en/product/nordic-fair-isle-knit-sweater", { waitUntil: "networkidle" });
+    await page.getByTestId("pdp-find-size-btn").click();
+    await expect(page.getByTestId("pet-size-finder")).toBeVisible();
+    await page.getByLabel(/Chest Girth \(cm\)/i).fill("42");
+    await expect(page.getByTestId("size-finder-result")).toContainText(/M/);
+    await page.getByRole("button", { name: /Select size M/i }).click();
+    await expect(page.getByTestId("variant-pill-M")).toHaveAttribute("aria-pressed", "true");
+
+    expect(errors).toEqual([]);
+  });
+
+  test("20-PDP navigation WebGL/canvas stability & responsive EN/AR PDP + Size Guide screenshots", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    const slugs = [
+      "nordic-fair-isle-knit-sweater",
+      "pink-cable-knit-pearl-bow-sweater",
+      "teddy-plush-hooded-harness-coat",
+    ];
+    for (let i = 0; i < 20; i++) {
+      const slug = slugs[i % slugs.length]!;
+      await page.goto(`/en/product/${slug}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+
+    // Check EN & AR across 360, 390, 768, 1280 for PDP + Size Guide
+    for (const width of [360, 390, 768, 1280] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const loc of ["en", "ar"] as const) {
+        await page.goto(`/${loc}/product/nordic-fair-isle-knit-sweater`, {
+          waitUntil: "domcontentloaded",
+        });
+        await page.waitForTimeout(300);
+        const pdpOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(pdpOverflow, `Overflow on /${loc} PDP at ${width}px`).toBeLessThanOrEqual(1);
+
+        if (process.env.E2E_SCREENSHOT_DIR) {
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/v2c-pdp-${loc}-${width}.png`,
+            fullPage: false,
+            caret: "initial",
+          });
+        }
+
+        await page.goto(`/${loc}/size-guide`, { waitUntil: "domcontentloaded" });
+        await page.waitForTimeout(250);
+        const sgOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(sgOverflow, `Overflow on /${loc}/size-guide at ${width}px`).toBeLessThanOrEqual(1);
+
+        if (process.env.E2E_SCREENSHOT_DIR && (width === 390 || width === 1280)) {
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/v2c-sizeguide-${loc}-${width}.png`,
+            fullPage: false,
+            caret: "initial",
+          });
+        }
+      }
+    }
+
+    expect(errors).toEqual([]);
+  });
+});

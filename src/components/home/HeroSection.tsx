@@ -1,12 +1,19 @@
 "use client";
 
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Ruler, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
+import type { ProductWithVariants } from "@/types/db";
 import { HeroStageContainer } from "@/components/three/HeroStageContainer";
 
-export function HeroSection({ locale }: { locale: AppLocale | string }) {
+export function HeroSection({
+  locale,
+  featuredProduct = null,
+}: {
+  locale: AppLocale | string;
+  featuredProduct?: ProductWithVariants | null;
+}) {
   const t = useTranslations("hero");
   const isRtl = locale === "ar";
 
@@ -44,11 +51,24 @@ export function HeroSection({ locale }: { locale: AppLocale | string }) {
               <span>{t("secondaryCta")}</span>
             </Link>
           </div>
+
+          <Link
+            href="/size-guide"
+            data-testid="hero-find-size-link"
+            className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline sm:text-sm"
+          >
+            <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("findPetSizeLink")}</span>
+          </Link>
         </div>
 
         {/* Interactive Stage positioned directly above TrustBar */}
         <div className="lg:col-span-6">
-          <HeroStageContainer isRtl={isRtl} locale={locale} />
+          <HeroStageContainer
+            isRtl={isRtl}
+            locale={locale}
+            featuredProduct={featuredProduct}
+          />
         </div>
       </div>
     </section>

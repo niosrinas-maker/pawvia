@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   CheckCircle2,
   CreditCard,
@@ -16,10 +16,11 @@ import { STORE_CONFIG, type AppLocale, type DeliveryOptionType } from "@/lib/con
 import { cn } from "@/lib/cn";
 import { formatKWD, normalizeKuwaitPhoneInput } from "@/lib/format/currency";
 import { isValidKuwaitPhone, isValidPaciNumber, KUWAIT_GOVERNORATES } from "@/lib/kuwait";
-import { calculateOrderTotals, roundKwd } from "@/lib/pricing";
+import { calculateOrderTotals, roundKwd, validateExpressEligibility } from "@/lib/pricing";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
-import type { PaymentMethod } from "@/types/db";
+import type { PaymentMethod, StoreSettingsBundle } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -49,19 +50,25 @@ function useCanMakeApplePay(): boolean {
 export function CheckoutClient({
   locale,
   onlinePaymentsAvailable = true,
+  storeSettings = DEFAULT_STORE_SETTINGS,
+  isSignedIn = false,
   prefill,
 }: {
   locale: AppLocale | string;
   onlinePaymentsAvailable?: boolean;
+  storeSettings?: StoreSettingsBundle;
+  isSignedIn?: boolean;
   prefill?: CheckoutPrefill;
 }) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
+  const tPdp = useTranslations("pdp");
   const router = useRouter();
   const { toast } = useToast();
 
   const cart = useShopStore((s) => s.cart);
   const appliedCoupon = useShopStore((s) => s.appliedCoupon);
+  const deliveryPreference = useShopStore((s) => s.deliveryPreference);
   const clearCart = useShopStore((s) => s.clearCart);
   const applePaySupported = useCanMakeApplePay();
 
@@ -88,8 +95,18 @@ export function CheckoutClient({
   const [mapLng, setMapLng] = useState<number | null>(null);
   const [mapLinkNote, setMapLinkNote] = useState("");
 
-  // Step 3: Delivery
-  const [deliveryType, setDeliveryType] = useState<DeliveryOptionType>("standard");
+  // Step 3: Delivery (preselects express only if storeSettings + cart + hours permit)
+  const initialExpressCheck = validateExpressEligibility({
+    expressSettings: storeSettings.express,
+    allItemsExpressEligible:
+      cart.length > 0 && cart.every((i) => Boolean(i.expressEligible)),
+    area: selectedGov.areas[0]!.name_en,
+  });
+  const [deliveryType, setDeliveryType] = useState<DeliveryOptionType>(() =>
+    deliveryPreference === "express" && initialExpressCheck.eligible
+      ? "express"
+      : "standard",
+  );
   const [scheduledDate, setScheduledDate] = useState(() => {
     const tomorrow = new Date(Date.now() + 86_400_000);
     return tomorrow.toISOString().slice(0, 10);
@@ -115,27 +132,58 @@ export function CheckoutClient({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const pricing = useMemo(
-    () =>
-      calculateOrderTotals({
-        lines: cart.map((item) => ({
-          productId: item.productId,
-          unitPriceKwd: item.unitPriceKwd,
-          quantity: item.quantity,
-          bundleWith: item.bundleWith,
-          bundleDiscountPercent: item.bundleDiscountPercent,
-        })),
-        deliveryType,
-        paymentMethod,
-        coupon: appliedCoupon,
-        creditRequestedKwd: useStoreCredit ? availableCredit : 0,
-        availableCreditKwd: availableCredit,
-      }),
-    [cart, deliveryType, paymentMethod, appliedCoupon, useStoreCredit, availableCredit],
-  );
-
   const selectedArea =
     selectedGov.areas.find((a) => a.id === areaId) ?? selectedGov.areas[0]!;
+  const selectedAreaNameEn = selectedArea.name_en;
+
+  const [kuwaitNowHHMM] = useState(() => {
+    try {
+      return new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kuwait",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date());
+    } catch {
+      return "12:00";
+    }
+  });
+
+  const expressCheck = validateExpressEligibility({
+    expressSettings: storeSettings.express,
+    allItemsExpressEligible:
+      cart.length > 0 && cart.every((i) => Boolean(i.expressEligible)),
+    area: selectedAreaNameEn,
+    kuwaitNowHHMM,
+  });
+
+  const pricing = calculateOrderTotals({
+    lines: cart.map((item) => ({
+      productId: item.productId,
+      unitPriceKwd: item.unitPriceKwd,
+      quantity: item.quantity,
+      bundleWith: item.bundleWith,
+      bundleDiscountPercent: item.bundleDiscountPercent,
+      purchaseType: item.purchaseType,
+      intervalWeeks: item.intervalWeeks,
+      isSubscribable: item.isSubscribable,
+      subscriptionDiscountPercent: item.subscriptionDiscountPercent,
+      expressEligible: item.expressEligible,
+      rewardPointsOverride: item.rewardPointsOverride,
+    })),
+    deliveryType,
+    paymentMethod,
+    coupon: appliedCoupon,
+    creditRequestedKwd: useStoreCredit ? availableCredit : 0,
+    availableCreditKwd: availableCredit,
+    isSignedIn,
+    deliverySettings: storeSettings.delivery,
+    expressSettings: storeSettings.express,
+    rewardsSettings: storeSettings.rewards,
+    subscriptionSettings: storeSettings.subscription,
+    area: selectedAreaNameEn,
+    kuwaitNowHHMM,
+  });
 
   const handleGovernorateChange = (newGovId: string) => {
     setGovernorateId(newGovId);
@@ -165,7 +213,12 @@ export function CheckoutClient({
   const submitOrder = async (verifiedOtpToken?: string) => {
     const lineItems = cart
       .filter((i) => Boolean(i.variantId))
-      .map((i) => ({ variant_id: i.variantId!, qty: i.quantity }));
+      .map((i) => ({
+        variant_id: i.variantId!,
+        qty: i.quantity,
+        purchase_type: i.purchaseType ?? "one_time",
+        interval_weeks: i.purchaseType === "subscription" ? i.intervalWeeks : undefined,
+      }));
 
     if (lineItems.length === 0) {
       setErrorMsg(t("variantRequiredError"));
@@ -200,6 +253,7 @@ export function CheckoutClient({
           map_lng: mapLng,
           delivery_type: deliveryType,
           delivery_slot: deliverySlotValue ?? undefined,
+          express_requested: deliveryType === "express",
           payment_method: paymentMethod,
           coupon_code: appliedCoupon?.code ?? null,
           credit_used_kwd: pricing.creditUsedKwd,
@@ -210,7 +264,12 @@ export function CheckoutClient({
       });
 
       const orderData = (await orderRes.json()) as {
-        order?: { order_number: string; total_kwd: number; public_token?: string | null };
+        order?: {
+          order_number: string;
+          total_kwd: number;
+          public_token?: string | null;
+          express_fallback_reason?: string | null;
+        };
         error?: string;
         code?: string;
       };
@@ -227,6 +286,14 @@ export function CheckoutClient({
 
       const orderNumber = orderData.order.order_number;
       const publicToken = orderData.order.public_token ?? cleanPhone;
+      if (orderData.order.express_fallback_reason) {
+        toast(
+          tPdp("expressInvalidFallback", {
+            reason: orderData.order.express_fallback_reason,
+          }),
+          "info",
+        );
+      }
 
       if (paymentMethod === "cod") {
         clearCart();
@@ -713,42 +780,60 @@ export function CheckoutClient({
               3. {t("stepDelivery")}
             </h2>
             <div className="space-y-2.5">
+              {deliveryPreference === "express" && !expressCheck.eligible && (
+                <p
+                  data-testid="express-fallback-notice"
+                  className="rounded-[14px] border border-warning/40 bg-peach/65 px-3.5 py-2.5 text-xs font-semibold text-espresso"
+                >
+                  {tPdp("expressInvalidFallback", {
+                    reason: expressCheck.reason ?? "unavailable",
+                  })}
+                </p>
+              )}
               {(
                 [
                   {
                     id: "standard" as const,
                     title: t("deliveryStandard"),
                     desc: t("deliveryStandardDesc", {
-                      amount: formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale),
+                      amount: formatKWD(storeSettings.delivery.free_threshold_kwd, locale),
                     }),
                     fee:
-                      pricing.netMerchandiseKwd >= STORE_CONFIG.freeDeliveryThresholdKwd
+                      pricing.netMerchandiseKwd >= storeSettings.delivery.free_threshold_kwd
                         ? tCart("free")
-                        : formatKWD(STORE_CONFIG.standardDeliveryFeeKwd, locale),
+                        : formatKWD(storeSettings.delivery.standard_fee_kwd, locale),
+                    disabled: false,
                   },
-                  {
-                    id: "express" as const,
-                    title: t("deliveryExpress"),
-                    desc: t("deliveryExpressDesc", {
-                      hour: STORE_CONFIG.expressCutoffHourKuwait,
-                    }),
-                    fee: formatKWD(STORE_CONFIG.expressDeliveryFeeKwd, locale),
-                  },
+                  ...(storeSettings.express.enabled
+                    ? [
+                        {
+                          id: "express" as const,
+                          title: t("deliveryExpress"),
+                          desc: t("deliveryExpressDesc", {
+                            hour: storeSettings.express.cutoff_time.split(":")[0] || "17",
+                          }),
+                          fee: formatKWD(storeSettings.express.fee_kwd, locale),
+                          disabled: !expressCheck.eligible,
+                        },
+                      ]
+                    : []),
                   {
                     id: "scheduled" as const,
                     title: t("deliveryScheduled"),
                     desc: t("deliveryScheduledDesc"),
                     fee:
-                      pricing.netMerchandiseKwd >= STORE_CONFIG.freeDeliveryThresholdKwd
+                      pricing.netMerchandiseKwd >= storeSettings.delivery.free_threshold_kwd
                         ? tCart("free")
-                        : formatKWD(STORE_CONFIG.standardDeliveryFeeKwd, locale),
+                        : formatKWD(storeSettings.delivery.standard_fee_kwd, locale),
+                    disabled: false,
                   },
-                ] as const
+                ]
               ).map((opt) => (
                 <label
                   key={opt.id}
                   className={cn(
-                    "flex cursor-pointer items-start justify-between gap-3 rounded-[18px] border p-4 transition-colors",
+                    "flex items-start justify-between gap-3 rounded-[18px] border p-4 transition-colors",
+                    opt.disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer",
                     deliveryType === opt.id
                       ? "border-chocolate bg-peach/65"
                       : "border-chocolate/12 bg-cream/60 hover:bg-peach/30",
@@ -758,6 +843,7 @@ export function CheckoutClient({
                     <input
                       type="radio"
                       name="delivery_type"
+                      disabled={opt.disabled}
                       checked={deliveryType === opt.id}
                       onChange={() => setDeliveryType(opt.id)}
                       className="mt-1 h-4 w-4 accent-chocolate"

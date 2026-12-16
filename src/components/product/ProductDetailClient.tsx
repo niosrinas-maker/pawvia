@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ChevronDown,
   ChevronRight,
   Heart,
   MessageCircle,
@@ -14,23 +13,29 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { categoryToUrlSlug, STORE_CONFIG, type AppLocale } from "@/lib/config";
+import { categoryToUrlSlug, type AppLocale } from "@/lib/config";
 import { cn } from "@/lib/cn";
 import { shouldShowDemoContent } from "@/lib/env";
-import { localizeColorName } from "@/lib/format/colors";
 import { formatKWD } from "@/lib/format/currency";
+import type { DimensionUnit } from "@/lib/format/dimensions";
 import { resolveImageUrl } from "@/lib/images";
-import { roundKwd } from "@/lib/pricing";
+import {
+  calculateSubscriptionUnitPrice,
+  resolveVariantPrices,
+  roundKwd,
+} from "@/lib/pricing";
 import type { GarmentType, SizeGuideSpecies } from "@/lib/size-guide";
-import { getCategoryVariantSchema } from "@/lib/variants";
-import { buildProductWhatsAppUrl } from "@/lib/whatsapp";
+import { buildProductWhatsAppUrl, buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
 import type {
+  BreedRow,
   PetType,
   ProductRatingSummary,
   ProductSize,
+  ProductVariantRow,
   ProductWithVariants,
   ReviewRow,
+  StoreSettingsBundle,
 } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -41,17 +46,16 @@ import { Price } from "@/components/ui/Price";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { ProductPlaceholder } from "@/components/ui/ProductPlaceholder";
 import { RatingStars } from "@/components/ui/RatingStars";
-import { Swatch } from "@/components/ui/Swatch";
-import { SegmentedControl } from "@/components/ui/Tabs";
 import { useToast } from "@/components/ui/Toast";
-import {
-  getAvailableShowcaseModes,
-  getDefaultShowcaseMode,
-  ProductShowcase,
-  type ShowcaseViewMode,
-} from "@/components/product/ProductShowcase";
-import { SizeCalculator } from "@/components/product/SizeCalculator";
+import { ExpressDeliveryToggle } from "@/components/product/ExpressDeliveryToggle";
+import { PetSizeFinder } from "@/components/product/PetSizeFinder";
+import { ProductGallery } from "@/components/product/ProductGallery";
+import { ProductStoryTabs } from "@/components/product/ProductStoryTabs";
+import { RewardsCallout } from "@/components/product/RewardsCallout";
+import { SubscribeSaveSelector } from "@/components/product/SubscribeSaveSelector";
+import { resolveChosenVariant, VariantPicker } from "@/components/product/VariantPicker";
 import { ProductReviewsSection } from "@/components/reviews/ProductReviewsSection";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 
 interface ProductDetailClientProps {
   product: ProductWithVariants;
@@ -62,7 +66,32 @@ interface ProductDetailClientProps {
   matchedPet?: { name: string; recommendedSize: ProductSize; species: PetType } | null;
   isSignedIn?: boolean;
   livePaymentsEnabled?: boolean;
+  storeSettings?: StoreSettingsBundle;
+  breeds?: BreedRow[];
+  rewardBalancePoints?: number;
+  initialColorParam?: string;
+  initialSizeParam?: string;
   locale: AppLocale | string;
+}
+
+function subscribeUnitStore(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", callback);
+  window.addEventListener("pawvia:unit-change", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("pawvia:unit-change", callback);
+  };
+}
+
+function readUnitSnapshot(): DimensionUnit {
+  if (typeof window === "undefined") return "in";
+  try {
+    const saved = window.localStorage.getItem("pawvia:unit");
+    return saved === "cm" || saved === "in" ? saved : "in";
+  } catch {
+    return "in";
+  }
 }
 
 export function ProductDetailClient({
@@ -74,6 +103,11 @@ export function ProductDetailClient({
   matchedPet = null,
   isSignedIn = false,
   livePaymentsEnabled = false,
+  storeSettings = DEFAULT_STORE_SETTINGS,
+  breeds = [],
+  rewardBalancePoints = 0,
+  initialColorParam,
+  initialSizeParam,
   locale,
 }: ProductDetailClientProps) {
   const t = useTranslations("pdp");
@@ -90,31 +124,84 @@ export function ProductDetailClient({
   const isArabic = locale === "ar";
   const isRtl = isArabic;
   const name = isArabic ? product.name_ar : product.name_en;
-  const description = isArabic ? product.description_ar : product.description_en;
 
-  const availableModes = useMemo(() => getAvailableShowcaseModes(product), [product]);
-  const [mode, setMode] = useState<ShowcaseViewMode>(() => getDefaultShowcaseMode(product));
+  const [liveStockByVariant, setLiveStockByVariant] = useState<Record<string, number>>({});
 
   const variants = useMemo(
-    () => product.product_variants ?? [],
-    [product.product_variants],
+    () =>
+      (product.product_variants ?? []).map((v) =>
+        typeof liveStockByVariant[v.id] === "number"
+          ? { ...v, stock_qty: liveStockByVariant[v.id]! }
+          : v,
+      ),
+    [product.product_variants, liveStockByVariant],
   );
-  const defaultVariant = variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
-  const optionSchema = getCategoryVariantSchema(product.category);
-  const isClothing = product.category === "clothing";
-  const initialPreselectedSize = isClothing
-    ? matchedPet &&
-      variants.some((v) => v.size === matchedPet.recommendedSize && v.stock_qty > 0)
-      ? matchedPet.recommendedSize
-      : ""
-    : (defaultVariant?.size ?? "");
+  const hydratedProduct = useMemo(
+    () => ({ ...product, product_variants: variants }),
+    [product, variants],
+  );
 
-  const [selectedColor, setSelectedColor] = useState<string>(defaultVariant?.color_hex ?? "");
+  const defaultVariant = variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
+  const isClothing = product.category === "clothing";
+
+  const resolvedInitialColor = useMemo(() => {
+    if (initialColorParam) {
+      const match = variants.find(
+        (v) =>
+          v.color_hex.toLowerCase() === initialColorParam.toLowerCase() ||
+          v.color_name.toLowerCase() === initialColorParam.toLowerCase(),
+      );
+      if (match) return match.color_hex;
+    }
+    return defaultVariant?.color_hex ?? "";
+  }, [initialColorParam, variants, defaultVariant?.color_hex]);
+
+  const initialPreselectedSize = useMemo(() => {
+    if (initialSizeParam) {
+      const match = variants.find(
+        (v) => v.size.toLowerCase() === initialSizeParam.toLowerCase(),
+      );
+      if (match) return match.size;
+    }
+    if (isClothing) {
+      if (
+        matchedPet &&
+        variants.some((v) => v.size === matchedPet.recommendedSize && v.stock_qty > 0)
+      ) {
+        return matchedPet.recommendedSize;
+      }
+      return "";
+    }
+    return defaultVariant?.size ?? "";
+  }, [initialSizeParam, variants, isClothing, matchedPet, defaultVariant?.size]);
+
+  const [selectedColor, setSelectedColor] = useState<string>(resolvedInitialColor);
   const [selectedSize, setSelectedSize] = useState<string>(initialPreselectedSize);
   const [quantity, setQuantity] = useState<number>(1);
   const [sizeDrawerOpen, setSizeDrawerOpen] = useState(false);
-  const [openAccordion, setOpenAccordion] = useState<"desc" | "care" | "delivery">("desc");
   const [stickyBarActive, setStickyBarActive] = useState(false);
+
+  // Dimension unit persisted in localStorage cleanly via useSyncExternalStore
+  const unit = useSyncExternalStore<DimensionUnit>(
+    subscribeUnitStore,
+    readUnitSnapshot,
+    () => "in",
+  );
+  const handleUnitChange = (nextUnit: DimensionUnit) => {
+    try {
+      window.localStorage.setItem("pawvia:unit", nextUnit);
+      window.dispatchEvent(new Event("pawvia:unit-change"));
+    } catch {
+      // ignore storage failure
+    }
+  };
+
+  // Subscribe & Save state
+  const [purchaseType, setPurchaseType] = useState<"one_time" | "subscription">("one_time");
+  const [intervalWeeks, setIntervalWeeks] = useState<2 | 4 | 6>(
+    storeSettings.subscription.intervals[1] ?? storeSettings.subscription.intervals[0] ?? 4,
+  );
+
   const sizeChipsRef = useRef<HTMLDivElement>(null);
   const mainCtaRowRef = useRef<HTMLDivElement>(null);
 
@@ -154,33 +241,11 @@ export function ProductDetailClient({
     };
   }, [setPdpStickyBarVisible]);
 
-  const uniqueColors = useMemo(
-    () => Array.from(new Map(variants.map((v) => [v.color_hex, v])).values()),
-    [variants],
-  );
-
-  const variantsForColor = useMemo(
-    () => variants.filter((v) => (selectedColor ? v.color_hex === selectedColor : true)),
-    [variants, selectedColor],
-  );
-
-  const selectedColorVariant =
-    variantsForColor[0] ??
-    uniqueColors.find((v) => v.color_hex === selectedColor) ??
-    defaultVariant ??
-    variants[0] ??
-    null;
-
-  const singleOptionOnly =
-    variants.length <= 1 ||
-    (variantsForColor.length === 1 &&
-      (variantsForColor[0]?.size === "One Size" ||
-        variantsForColor[0]?.size === "Adjustable (One Size)"));
-  const requiresExplicitSize = isClothing && !singleOptionOnly && variantsForColor.length > 1;
-
-  const selectedVariant =
-    variantsForColor.find((v) => v.size === selectedSize) ??
-    (requiresExplicitSize ? null : (variantsForColor.find((v) => v.stock_qty > 0) ?? defaultVariant));
+  const {
+    variantsForColor,
+    requiresExplicitSize,
+    chosenVariant: selectedVariant,
+  } = resolveChosenVariant(hydratedProduct, selectedColor, selectedSize);
 
   const needsSizeSelection = requiresExplicitSize && !selectedVariant;
   const maxStock = selectedVariant ? Math.max(1, selectedVariant.stock_qty) : 10;
@@ -192,20 +257,64 @@ export function ProductDetailClient({
     selectedVariant.stock_qty > 0 &&
     selectedVariant.stock_qty <= selectedVariant.low_stock_threshold;
 
-  const hasSale =
-    typeof product.sale_price_kwd === "number" && product.sale_price_kwd < product.price_kwd;
-  const activeUnitPrice =
-    hasSale && product.sale_price_kwd !== null ? product.sale_price_kwd : product.price_kwd;
+  // Variant pricing resolution
+  const priceInfo = resolveVariantPrices(product, selectedVariant);
+  const hasSale = priceInfo.salePriceKwd !== null;
+  const subEligible =
+    Boolean(product.is_subscribable) &&
+    storeSettings.subscription.enabled &&
+    purchaseType === "subscription" &&
+    isSignedIn;
+  const subCalc = calculateSubscriptionUnitPrice(
+    priceInfo.effectivePriceKwd,
+    product.subscription_discount_percent,
+    storeSettings.subscription.default_discount_percent,
+  );
+  const activeUnitPrice = subEligible ? subCalc.unitPriceKwd : priceInfo.effectivePriceKwd;
   const percentSaved =
-    hasSale && product.price_kwd > 0 && product.sale_price_kwd !== null
-      ? Math.round(((product.price_kwd - product.sale_price_kwd) / product.price_kwd) * 100)
+    hasSale && priceInfo.basePriceKwd > 0 && priceInfo.salePriceKwd !== null
+      ? Math.round(
+          ((priceInfo.basePriceKwd - priceInfo.salePriceKwd) / priceInfo.basePriceKwd) * 100,
+        )
       : 0;
+
+  // Sync URL query params (?color=&size=) without altering canonical tag, and refresh live variant stock
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (selectedColor) params.set("color", selectedColor);
+    else params.delete("color");
+    if (selectedVariant?.size) params.set("size", selectedVariant.size);
+    else if (selectedSize) params.set("size", selectedSize);
+    else params.delete("size");
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+  }, [selectedColor, selectedSize, selectedVariant?.size]);
+
+  const variantIdToRefresh = selectedVariant?.id;
+  useEffect(() => {
+    if (!variantIdToRefresh) return;
+    let active = true;
+    fetch(`/api/stock?variants=${encodeURIComponent(variantIdToRefresh)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { availability?: Record<string, number> } | null) => {
+        if (active && data?.availability) {
+          setLiveStockByVariant((prev) => ({ ...prev, ...data.availability }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [variantIdToRefresh]);
 
   const isWishlisted = wishlistIds.includes(product.id);
   const isDemo = product.tags.includes("demo");
-
   const showSizeGuide =
-    product.category === "clothing" &&
+    (product.category === "clothing" || product.category === "beds_grooming") &&
     (product.pet_types.includes("dog") || product.pet_types.includes("cat"));
 
   const allowedSizeSpecies: SizeGuideSpecies[] = product.pet_types.filter(
@@ -227,11 +336,18 @@ export function ProductDetailClient({
     unitPriceKwd: activeUnitPrice,
     productUrl,
   });
+  const notifyWhatsAppUrl = buildWhatsAppUrl(
+    isArabic
+      ? `مرحباً! أرجو إشعاري عند توفر ${name} (${selectedVariant?.sku ?? product.sku}).`
+      : `Hi Pawvia! Please notify me when ${name} (${selectedVariant?.sku ?? product.sku}) is back in stock.`,
+  );
 
   const handleAddToCart = () => {
     if (needsSizeSelection) {
       sizeChipsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      const firstChip = sizeChipsRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])");
+      const firstChip = sizeChipsRef.current?.querySelector<HTMLButtonElement>(
+        "button:not([disabled])",
+      );
       firstChip?.focus();
       return;
     }
@@ -244,7 +360,7 @@ export function ProductDetailClient({
         slug: product.slug,
         nameEn: product.name_en,
         nameAr: product.name_ar,
-        unitPriceKwd: activeUnitPrice,
+        unitPriceKwd: priceInfo.effectivePriceKwd,
         imageUrl: isPlaceholderImageEntry(product.images.main)
           ? ""
           : resolveImageUrl(product.images.main),
@@ -253,6 +369,13 @@ export function ProductDetailClient({
         maxStock: selectedVariant?.stock_qty ?? 50,
         bundleWith: product.bundle_with,
         bundleDiscountPercent: product.bundle_discount_percent,
+        purchaseType: subEligible ? "subscription" : "one_time",
+        intervalWeeks: subEligible ? intervalWeeks : undefined,
+        isSubscribable: Boolean(product.is_subscribable),
+        subscriptionDiscountPercent: product.subscription_discount_percent ?? null,
+        expressEligible: Boolean(product.express_eligible),
+        rewardPointsOverride: product.reward_points ?? null,
+        dimensionLabel: selectedVariant?.dimension_label ?? null,
       },
       quantity,
     );
@@ -265,17 +388,15 @@ export function ProductDetailClient({
     toast(t("sizeAppliedToast", { size }));
   };
 
-  const modeOptions = availableModes.map((m) => ({
-    id: m,
-    label:
-      m === "flat_lay"
-        ? t("modeFlatLay")
-        : m === "lifestyle"
-          ? t("modeLifestyle")
-          : t("modeInteractive"),
-  }));
+  const handleSelectRecommendedVariant = (variant: ProductVariantRow) => {
+    setSelectedColor(variant.color_hex);
+    setSelectedSize(variant.size);
+    setSizeDrawerOpen(false);
+    toast(t("sizeAppliedToast", { size: variant.size }));
+  };
 
-  const freeThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
+  const activeSku = selectedVariant?.sku ?? product.sku;
+  const freeThreshold = formatKWD(storeSettings.delivery.free_threshold_kwd, locale);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -285,211 +406,232 @@ export function ProductDetailClient({
         data-testid="pdp-breadcrumb"
         className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-chocolate-soft"
       >
-        <Link href="/" className="hover:text-chocolate">
+        <Link href="/" className="hover:text-espresso">
           {tNav("home")}
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180" aria-hidden="true" />
-        <Link href={`/shop/${categoryToUrlSlug(product.category)}`} className="hover:text-chocolate">
+        <ChevronRight
+          className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180"
+          aria-hidden="true"
+        />
+        <Link
+          href={`/shop/${categoryToUrlSlug(product.category)}`}
+          className="hover:text-espresso"
+        >
           {tNav(`categories.${product.category}`)}
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180" aria-hidden="true" />
-        <span className="font-semibold text-chocolate">{name}</span>
+        <ChevronRight
+          className="h-3.5 w-3.5 text-chocolate-soft/70 rtl:rotate-180"
+          aria-hidden="true"
+        />
+        <span className="font-semibold text-espresso">{name}</span>
       </nav>
 
-      {/* Main 2-Column Split */}
+      {/* Main 2-Column Split: Gallery Start Side + Sticky Buy Box End Side */}
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
-        {/* Start side: Sticky Showcase */}
-        <div className="space-y-4 lg:sticky lg:top-24 lg:col-span-6">
-          {modeOptions.length > 1 && (
-            <div className="flex justify-center sm:justify-start">
-              <SegmentedControl
-                value={mode}
-                onChange={(val) => setMode(val as ShowcaseViewMode)}
-                options={modeOptions}
-                ariaLabel={t("viewModeLabel")}
-              />
-            </div>
-          )}
+        <div className="space-y-6 lg:col-span-6">
+          <ProductGallery
+            product={hydratedProduct}
+            locale={locale}
+            selectedColor={selectedColor}
+            selectedVariant={selectedVariant}
+          />
 
-          <ProductShowcase product={product} mode={mode} locale={locale} />
+          {/* Desktop Storytelling Tabs directly below Gallery */}
+          <div className="hidden lg:block">
+            <ProductStoryTabs
+              product={hydratedProduct}
+              locale={locale}
+              settings={storeSettings}
+              unit={unit}
+              onOpenSizeFinder={() => setSizeDrawerOpen(true)}
+              showSizeFinderButton={showSizeGuide}
+            />
+          </div>
         </div>
 
-        {/* End side: Details & Actions */}
-        <div className="space-y-6 text-start lg:col-span-6">
+        {/* End side: Sticky Buy Box */}
+        <div className="space-y-5 text-start lg:sticky lg:top-24 lg:col-span-6">
           <div className="flex flex-wrap items-center gap-2">
-            {shouldShowDemoContent() && isDemo && (
-              <Badge variant="neutral">{tCommon("demoBadge")}</Badge>
-            )}
-            {matchedPet && (
-              <Badge variant="success">{tProduct("fitsPet", { name: matchedPet.name })}</Badge>
-            )}
-            {hasSale && (
-              <Badge variant="sale">
-                {percentSaved > 0 ? `-${percentSaved}%` : tProduct("sale")}
-              </Badge>
-            )}
             {product.is_new && <Badge variant="new">{tProduct("new")}</Badge>}
             {product.is_best_seller && <Badge variant="bestseller">{tProduct("bestSeller")}</Badge>}
-            {isLowStock && (
-              <Badge variant="low_stock">
-                {tProduct("onlyLeft", { count: selectedVariant!.stock_qty })}
+            {hasSale && <Badge variant="sale">{tProduct("sale")}</Badge>}
+            {matchedPet && (
+              <Badge variant="success">
+                {tProduct("fitsPet", { name: matchedPet.name })}
               </Badge>
             )}
-          </div>
-
-          <div>
-            <h1 className="font-display text-3xl font-bold leading-tight text-chocolate sm:text-4xl">
-              {name}
-            </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              {ratingSummary && ratingSummary.review_count >= 1 ? (
-                <a href="#reviews" className="hover:opacity-85">
-                  <RatingStars
-                    rating={ratingSummary.avg_rating}
-                    count={ratingSummary.review_count}
-                    ariaLabel={tProduct("ratingLabel", { rating: ratingSummary.avg_rating })}
-                  />
-                </a>
-              ) : (
-                <a
-                  href="#reviews"
-                  className="text-xs font-bold text-blush-deep underline-offset-2 hover:underline"
-                >
-                  {t("beFirstReview")}
-                </a>
+            {isDemo &&
+              shouldShowDemoContent() &&
+              process.env.NODE_ENV === "development" && (
+                <Badge variant="neutral">{tCommon("demoBadge")}</Badge>
               )}
-              <span className="text-xs font-medium text-chocolate-soft">
-                SKU: {selectedVariant?.sku ?? product.sku}
-              </span>
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Price
-              priceKwd={product.price_kwd}
-              salePriceKwd={product.sale_price_kwd}
-              locale={locale}
-              size="lg"
-            />
-            {hasSale && percentSaved > 0 && (
-              <span className="rounded-full bg-peach px-3 py-1 text-xs font-bold text-blush-deep">
-                {t("savePercent", { percent: percentSaved })}
-              </span>
+          <h1 className="font-display text-3xl font-bold leading-tight text-espresso sm:text-4xl">
+            {name}
+          </h1>
+
+          {/* Real Ratings Only */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {ratingSummary && ratingSummary.review_count >= 1 ? (
+              <a
+                href="#reviews"
+                className="inline-flex items-center gap-2 text-xs font-semibold text-chocolate-soft hover:text-espresso"
+              >
+                <RatingStars
+                  rating={ratingSummary.avg_rating}
+                  count={ratingSummary.review_count}
+                  ariaLabel={tProduct("ratingLabel", { rating: ratingSummary.avg_rating })}
+                />
+              </a>
+            ) : (
+              <a
+                href="#reviews"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-chocolate-soft hover:text-espresso hover:underline"
+              >
+                {t("beFirstReview")}
+              </a>
             )}
+
+            <span
+              data-testid="pdp-sku"
+              className="font-mono text-xs font-semibold text-chocolate-soft"
+              dir="ltr"
+            >
+              {tProduct("skuLabel")}: {activeSku}
+            </span>
           </div>
 
-          {/* Color Swatches */}
-          {uniqueColors.length > 0 && (
-            <div>
-              <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-chocolate-soft">
-                {tProduct("colorLabel")}:{" "}
-                <span className="text-chocolate">
-                  {selectedColorVariant ? localizeColorName(selectedColorVariant.color_name, locale) : ""}
+          {/* Price Block + Live Stock Badge */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-white px-4 py-3 shadow-paw-soft">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <Price
+                priceKwd={priceInfo.basePriceKwd}
+                salePriceKwd={
+                  subEligible
+                    ? activeUnitPrice
+                    : priceInfo.salePriceKwd
+                }
+                locale={locale}
+                size="lg"
+              />
+              {hasSale && percentSaved > 0 && (
+                <span className="rounded-full bg-peach px-3 py-0.5 text-xs font-bold text-[#9F2442]">
+                  {t("savePercent", { percent: percentSaved })}
                 </span>
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                {uniqueColors.map((v) => {
-                  const colorLabel = localizeColorName(v.color_name, locale);
-                  return (
-                    <Swatch
-                      key={v.id}
-                      colorHex={v.color_hex}
-                      label={isArabic ? `اختيار اللون: ${colorLabel}` : `Select color: ${colorLabel}`}
-                      selected={selectedColor === v.color_hex}
-                      onClick={() => setSelectedColor(v.color_hex)}
-                    />
-                  );
-                })}
-              </div>
+              )}
             </div>
-          )}
 
-          {/* Option Chips + Size Guide Link (hidden when product has only 1 variant) */}
-          {!singleOptionOnly && variantsForColor.length > 0 ? (
-            <div>
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
-                  {isArabic ? optionSchema.optionLabelAr : optionSchema.optionLabelEn}:{" "}
-                  <span className="text-chocolate">
-                    {selectedVariant?.size ?? (needsSizeSelection ? t("chooseSizeHint") : "")}
-                  </span>
-                </p>
-
-                {showSizeGuide && (
-                  <button
-                    type="button"
-                    onClick={() => setSizeDrawerOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline cursor-pointer"
+            <div className="flex flex-wrap items-center gap-2">
+              {isOutOfStock ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="low_stock">{tProduct("outOfStock")}</Badge>
+                  <a
+                    href={notifyWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="pdp-notify-whatsapp"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#9F2442] hover:underline"
                   >
-                    <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t("openSizeGuide")}</span>
-                  </button>
-                )}
-              </div>
-
-              <div ref={sizeChipsRef} className="flex flex-wrap gap-2.5">
-                {variantsForColor.map((v) => {
-                  const out = v.stock_qty <= 0;
-                  const active = selectedVariant?.id === v.id;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      disabled={out}
-                      aria-pressed={active}
-                      onClick={() => {
-                        setSelectedSize(v.size);
-                        setQuantity(1);
-                      }}
-                      className={cn(
-                        "min-w-[54px] rounded-full border px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer",
-                        active
-                          ? "border-chocolate bg-chocolate text-cream shadow-paw-soft"
-                          : "border-chocolate/15 bg-white text-chocolate hover:bg-peach",
-                        out && "cursor-not-allowed opacity-45 line-through",
-                      )}
-                    >
-                      {v.size}
-                    </button>
-                  );
-                })}
-              </div>
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t("notifyWhatsApp")}</span>
+                  </a>
+                </div>
+              ) : isLowStock && selectedVariant ? (
+                <Badge variant="low_stock">
+                  {tProduct("onlyLeft", { count: selectedVariant.stock_qty })}
+                </Badge>
+              ) : (
+                <span className="rounded-full bg-success/15 px-3 py-0.5 text-xs font-bold text-espresso">
+                  {tProduct("inStock")}
+                </span>
+              )}
             </div>
-          ) : (
-            showSizeGuide && (
-              <div>
+          </div>
+
+          {/* Rewards Callout */}
+          <RewardsCallout
+            product={product}
+            activeUnitPriceKwd={activeUnitPrice}
+            quantity={quantity}
+            rewardsSettings={storeSettings.rewards}
+            isSignedIn={isSignedIn}
+            rewardBalancePoints={rewardBalancePoints}
+          />
+
+          {/* Tactile 44px Variant & Dimension Picker + Find My Size */}
+          <div className="space-y-3 rounded-[22px] border border-espresso/10 bg-white p-4 shadow-paw-soft">
+            <VariantPicker
+              product={hydratedProduct}
+              locale={locale}
+              selectedColor={selectedColor}
+              onColorChange={setSelectedColor}
+              selectedSize={selectedSize}
+              onSizeChange={(sz) => {
+                setSelectedSize(sz);
+                setQuantity(1);
+              }}
+              unit={unit}
+              onUnitChange={handleUnitChange}
+              hidePriceHeader={true}
+              sizeChipsRef={sizeChipsRef}
+            />
+
+            {showSizeGuide && (
+              <div className="flex justify-end border-t border-espresso/8 pt-2">
                 <button
                   type="button"
                   onClick={() => setSizeDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline cursor-pointer"
+                  data-testid="pdp-find-size-btn"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-[#9F2442] hover:underline cursor-pointer"
                 >
                   <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t("openSizeGuide")}</span>
+                  <span>{t("findMySize")}</span>
                 </button>
               </div>
-            )
-          )}
+            )}
+          </div>
+
+          {/* Express Same-Day Delivery Option */}
+          <ExpressDeliveryToggle
+            product={product}
+            expressSettings={storeSettings.express}
+            locale={locale}
+          />
+
+          {/* Subscribe & Save Option */}
+          <SubscribeSaveSelector
+            product={product}
+            effectiveUnitPriceKwd={priceInfo.effectivePriceKwd}
+            subscriptionSettings={storeSettings.subscription}
+            isSignedIn={isSignedIn}
+            purchaseType={purchaseType}
+            intervalWeeks={intervalWeeks}
+            onChangePurchaseType={setPurchaseType}
+            onChangeIntervalWeeks={setIntervalWeeks}
+            locale={locale}
+          />
 
           {/* Quantity + Add to Cart + Wishlist + WhatsApp */}
-          <div className="space-y-3 pt-2">
+          <div className="space-y-3 pt-1">
             <div ref={mainCtaRowRef} className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center rounded-full border border-chocolate/15 bg-white p-1 shadow-paw-soft">
+              <div className="inline-flex items-center rounded-full border border-espresso/15 bg-white p-1 shadow-paw-soft">
                 <button
                   type="button"
                   aria-label={t("decreaseQty")}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-chocolate hover:bg-peach cursor-pointer"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-espresso hover:bg-peach cursor-pointer"
                 >
                   <Minus className="h-4 w-4" aria-hidden="true" />
                 </button>
-                <span className="min-w-[36px] text-center text-sm font-bold text-chocolate">
+                <span className="min-w-[36px] text-center text-sm font-bold text-espresso">
                   {quantity}
                 </span>
                 <button
                   type="button"
                   aria-label={t("increaseQty")}
                   onClick={() => setQuantity((q) => Math.min(maxStock, q + 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-chocolate hover:bg-peach cursor-pointer"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-espresso hover:bg-peach cursor-pointer"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -501,9 +643,12 @@ export function ProductDetailClient({
                 disabled={isOutOfStock}
                 aria-disabled={isOutOfStock || needsSizeSelection}
                 onClick={handleAddToCart}
+                data-testid="pdp-add-to-cart"
                 className={cn(
                   "flex-1 min-w-[200px]",
-                  needsSizeSelection && !isOutOfStock && "opacity-60 hover:bg-chocolate active:scale-100",
+                  needsSizeSelection &&
+                    !isOutOfStock &&
+                    "opacity-60 hover:bg-chocolate active:scale-100",
                 )}
               >
                 <ShoppingBag className="h-4.5 w-4.5" aria-hidden="true" />
@@ -531,7 +676,7 @@ export function ProductDetailClient({
                 <Heart
                   className={cn(
                     "h-5 w-5",
-                    isWishlisted ? "fill-blush-deep text-blush-deep" : "text-chocolate",
+                    isWishlisted ? "fill-[#B52F4B] text-[#B52F4B]" : "text-espresso",
                   )}
                   aria-hidden="true"
                 />
@@ -548,57 +693,35 @@ export function ProductDetailClient({
               <span>{t("orderWhatsApp")}</span>
             </a>
 
-            {/* Delivery ETA, Return Policy Line & Payment Logos directly under Add to Cart */}
             <div data-testid="pdp-trust-summary">
               <DeliveryPromiseBlock
                 locale={locale}
                 variant="compact"
                 livePaymentsEnabled={livePaymentsEnabled}
               />
+              <p className="mt-1.5 text-[11px] font-medium text-chocolate-soft">
+                {t("deliveryEstimate", { amount: freeThreshold })}
+              </p>
             </div>
           </div>
 
-          {/* Accordion */}
-          <div className="divide-y divide-chocolate/10 rounded-[22px] border border-chocolate/10 bg-white px-5 shadow-paw-soft">
-            {[
-              { id: "desc" as const, title: t("accordionDesc"), body: description },
-              { id: "care" as const, title: t("accordionCare"), body: t("accordionCareBody") },
-              {
-                id: "delivery" as const,
-                title: t("accordionDelivery"),
-                body: t("accordionDeliveryBody", { amount: freeThreshold }),
-              },
-            ].map((section) => {
-              const open = openAccordion === section.id;
-              return (
-                <div key={section.id} className="py-4">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpenAccordion(section.id)}
-                    className="flex w-full items-center justify-between gap-3 font-display text-base font-bold text-chocolate cursor-pointer"
-                  >
-                    <span>{section.title}</span>
-                    <ChevronDown
-                      className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  {open && (
-                    <p className="mt-2.5 text-sm leading-relaxed text-chocolate-soft">
-                      {section.body}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+          {/* Mobile Accordions (hidden on desktop where tabs sit cleanly below gallery) */}
+          <div className="lg:hidden">
+            <ProductStoryTabs
+              product={hydratedProduct}
+              locale={locale}
+              settings={storeSettings}
+              unit={unit}
+              onOpenSizeFinder={() => setSizeDrawerOpen(true)}
+              showSizeFinderButton={showSizeGuide}
+            />
           </div>
 
           {/* Complete the Look Bundle */}
           {bundlePartners.length > 0 && (
             <div className="rounded-[24px] border border-blush/50 bg-peach/50 p-5 shadow-paw-soft">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-chocolate">
+                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-espresso">
                   <Sparkles className="h-4.5 w-4.5 text-blush-deep" aria-hidden="true" />
                   <span>{t("completeLookTitle")}</span>
                 </h2>
@@ -690,7 +813,7 @@ export function ProductDetailClient({
                             )}
                           </div>
                           <div className="min-w-0 text-start">
-                            <p className="truncate font-display text-sm font-bold text-chocolate">
+                            <p className="truncate font-display text-sm font-bold text-espresso">
                               {pName}
                             </p>
                             <Price priceKwd={pPrice} locale={locale} size="sm" />
@@ -698,7 +821,7 @@ export function ProductDetailClient({
                         </Link>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-chocolate/8 pt-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-espresso/8 pt-2.5">
                         <div className="text-start">
                           <p className="text-[11px] font-semibold text-chocolate-soft">
                             {t("bundleCombinedLabel")}
@@ -733,7 +856,7 @@ export function ProductDetailClient({
       {/* Related Products */}
       {relatedProducts.length > 0 && (
         <section className="mt-16">
-          <h2 className="font-display text-2xl font-bold text-chocolate text-start">
+          <h2 className="font-display text-2xl font-bold text-espresso text-start">
             {t("relatedTitle")}
           </h2>
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -752,38 +875,49 @@ export function ProductDetailClient({
         />
       </div>
 
-      {/* Smart Size Guide Drawer */}
+      {/* Breed & Pet Size Finder Drawer */}
       {showSizeGuide && (
         <Drawer
           open={sizeDrawerOpen}
           onClose={() => setSizeDrawerOpen(false)}
-          title={t("openSizeGuide")}
+          title={t("findMySize")}
           closeLabel={tCommon("close")}
           side="end"
           isRtl={isRtl}
         >
-          <SizeCalculator
+          <PetSizeFinder
             locale={locale}
+            breeds={breeds.length > 0 ? breeds : undefined}
             initialSpecies={allowedSizeSpecies[0] ?? "dog"}
             allowedSpecies={allowedSizeSpecies.length > 0 ? allowedSizeSpecies : ["dog", "cat"]}
             garmentType={garmentType}
             productSizeChart={product.size_chart}
-            onSelectSize={handleSelectRecommendedSize}
+            variants={variants}
+            bedClearanceCm={storeSettings.sizing.bed_clearance_cm}
+            unit={unit}
+            isSignedIn={isSignedIn}
+            onSelectSize={
+              product.category === "clothing" ? handleSelectRecommendedSize : undefined
+            }
+            onSelectVariant={
+              product.category !== "clothing" ? handleSelectRecommendedVariant : undefined
+            }
+            onClose={() => setSizeDrawerOpen(false)}
           />
         </Drawer>
       )}
 
-      {/* Mobile Sticky Bottom Add-to-Cart Bar (visible after main button scrolls out) */}
+      {/* Mobile Sticky Bottom Add-to-Cart Bar */}
       {stickyBarActive && (
         <div
           data-testid="pdp-sticky-bar"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)" }}
-          className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2.5 border-t border-chocolate/12 bg-white/95 px-3 pt-2.5 shadow-paw-elevated backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2.5 border-t border-espresso/12 bg-white/95 px-3 pt-2.5 shadow-paw-elevated backdrop-blur-md lg:hidden"
         >
           <div className="flex min-w-0 shrink-0 flex-col text-start">
             <Price
-              priceKwd={product.price_kwd}
-              salePriceKwd={product.sale_price_kwd}
+              priceKwd={priceInfo.basePriceKwd}
+              salePriceKwd={subEligible ? activeUnitPrice : priceInfo.salePriceKwd}
               locale={locale}
               size="sm"
             />

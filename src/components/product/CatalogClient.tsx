@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SlidersHorizontal, Search, X } from "lucide-react";
+import { Ruler, SlidersHorizontal, Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { categoryToUrlSlug, type AppLocale } from "@/lib/config";
@@ -9,12 +9,20 @@ import { localizeColorName } from "@/lib/format/colors";
 import { formatKWD } from "@/lib/format/currency";
 import type { CatalogQueryResult, CatalogSort } from "@/lib/supabase/catalog";
 import type { ActiveCatalogCounts } from "@/lib/supabase/counts";
+import { SEEDED_BREEDS } from "@/lib/size-finder-breeds";
 import { useShopStore } from "@/store/shop";
-import type { PetType, ProductCategory, ProductSize, ProductWithVariants } from "@/types/db";
+import type {
+  BreedRow,
+  PetType,
+  ProductCategory,
+  ProductSize,
+  ProductWithVariants,
+} from "@/types/db";
+import { PetSizeFinder } from "@/components/product/PetSizeFinder";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { BottomSheet } from "@/components/ui/Overlay";
+import { BottomSheet, Drawer } from "@/components/ui/Overlay";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Slider } from "@/components/ui/Slider";
@@ -35,6 +43,7 @@ interface CatalogClientProps {
     onlyBestSeller?: boolean;
     onlySale?: boolean;
     q?: string;
+    fits?: string;
     sort?: CatalogSort;
   };
   lockedCategory?: ProductCategory;
@@ -43,6 +52,9 @@ interface CatalogClientProps {
   focusSearch?: boolean;
   hideHeader?: boolean;
   counts?: ActiveCatalogCounts;
+  breeds?: BreedRow[];
+  bedClearanceCm?: number;
+  showSizeFinderStrip?: boolean;
 }
 
 const PET_KEYS: PetType[] = ["dog", "cat", "bird", "small_pet"];
@@ -68,17 +80,22 @@ export function CatalogClient({
   focusSearch = false,
   hideHeader = false,
   counts,
+  breeds = SEEDED_BREEDS,
+  bedClearanceCm = 15,
+  showSizeFinderStrip = false,
 }: CatalogClientProps) {
   const visiblePetKeys = counts ? PET_KEYS.filter((key) => (counts.pets[key] ?? 0) > 0) : PET_KEYS;
   const visibleCategoryKeys = counts
     ? CATEGORY_KEYS.filter((key) => (counts.categories[key] ?? 0) > 0)
     : CATEGORY_KEYS;
   const t = useTranslations("catalog");
+  const tSize = useTranslations("sizeGuide");
   const tNav = useTranslations("nav");
   const tCommon = useTranslations("common");
   const router = useRouter();
   const pathname = usePathname();
   const activePet = useShopStore((s) => s.activePet);
+  const isArabic = locale === "ar";
 
   const [products, setProducts] = useState<ProductWithVariants[]>(initialResult.products);
   const [totalCount, setTotalCount] = useState(initialResult.totalCount);
@@ -89,6 +106,8 @@ export function CatalogClient({
   const [isFilterPending, startTransition] = useTransition();
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [sizeFinderOpen, setSizeFinderOpen] = useState(false);
+  const [fitsFilter, setFitsFilter] = useState<string | undefined>(initialParams.fits);
 
   const [category, setCategory] = useState<ProductCategory | undefined>(
     lockedCategory ?? initialParams.category,
@@ -133,6 +152,7 @@ export function CatalogClient({
     if (onlyBestSeller) queryParams.set("bestseller", "1");
     if (onlySale) queryParams.set("sale", "1");
     if (debouncedQ) queryParams.set("q", debouncedQ);
+    if (fitsFilter) queryParams.set("fits", fitsFilter);
     if (sort !== "featured") queryParams.set("sort", sort);
 
     const urlQuery = queryParams.toString();
@@ -181,6 +201,7 @@ export function CatalogClient({
     onlyBestSeller,
     onlySale,
     debouncedQ,
+    fitsFilter,
     sort,
     lockedCategory,
     lockedPet,
@@ -202,6 +223,7 @@ export function CatalogClient({
     if (onlyBestSeller) apiParams.set("bestseller", "1");
     if (onlySale) apiParams.set("sale", "1");
     if (debouncedQ) apiParams.set("q", debouncedQ);
+    if (fitsFilter) apiParams.set("fits", fitsFilter);
     if (sort !== "featured") apiParams.set("sort", sort);
     apiParams.set("page", String(nextPage));
     apiParams.set("limit", "8");
@@ -233,6 +255,7 @@ export function CatalogClient({
       setOnlyNew(false);
       setOnlyBestSeller(false);
       setOnlySale(false);
+      setFitsFilter(undefined);
       setSort("featured");
     });
   };
@@ -246,6 +269,7 @@ export function CatalogClient({
     (onlyNew ? 1 : 0) +
     (onlyBestSeller ? 1 : 0) +
     (onlySale ? 1 : 0) +
+    (fitsFilter ? 1 : 0) +
     (debouncedQ ? 1 : 0);
 
   const filterPanelContent = (
@@ -410,6 +434,49 @@ export function CatalogClient({
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {(showSizeFinderStrip || fitsFilter) && (
+        <div
+          data-testid="shop-size-finder-strip"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-chocolate/10 bg-peach/55 px-4 py-3 shadow-paw-soft"
+        >
+          <div className="flex items-center gap-2.5 text-start">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-blush-deep shadow-sm">
+              <Ruler className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="font-display text-sm font-bold text-chocolate">
+                {tSize("finderTitle")}
+              </p>
+              <p className="text-xs text-chocolate-soft">{tSize("finderSubtitle")}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {fitsFilter && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-chocolate/15 bg-white px-3 py-1.5 text-xs font-bold text-chocolate">
+                <span>Fits: {fitsFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => setFitsFilter(undefined)}
+                  aria-label={t("clearFilters")}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-peach/60"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setSizeFinderOpen(true)}
+              data-testid="shop-open-size-finder"
+            >
+              <Ruler className="h-4 w-4" aria-hidden="true" />
+              <span>{tSize("finderTitle")}</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Header Banner */}
       <div className="rounded-[24px] bg-white p-6 shadow-paw-soft sm:p-8 text-start">
         {!hideHeader && (
@@ -573,6 +640,22 @@ export function CatalogClient({
           </Button>
         </div>
       </BottomSheet>
+
+      <Drawer
+        open={sizeFinderOpen}
+        onClose={() => setSizeFinderOpen(false)}
+        title={tSize("finderTitle")}
+        closeLabel={tCommon("close")}
+        side="end"
+        isRtl={isArabic}
+      >
+        <PetSizeFinder
+          locale={locale}
+          breeds={breeds}
+          bedClearanceCm={bedClearanceCm}
+          onClose={() => setSizeFinderOpen(false)}
+        />
+      </Drawer>
     </main>
   );
 }

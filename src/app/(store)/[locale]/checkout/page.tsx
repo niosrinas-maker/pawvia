@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { buildStoreMetadata } from "@/lib/seo";
 import { areOnlinePaymentsAvailable } from "@/lib/payments";
 import { createSessionServerClient } from "@/lib/supabase/server";
+import { getStoreSettings } from "@/lib/supabase/settings";
 import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 
 export async function generateMetadata({
@@ -31,14 +32,19 @@ export default async function CheckoutPage({
 
   let email: string | undefined;
   let availableCreditKwd = 0;
+  let isSignedIn = false;
 
-  const supabase = await createSessionServerClient();
+  const [supabase, storeSettings] = await Promise.all([
+    createSessionServerClient(),
+    getStoreSettings(),
+  ]);
   if (supabase) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
     if (user) {
+      isSignedIn = true;
       email = user.email ?? undefined;
       const { data: ledger } = await supabase
         .from("store_credit_ledger")
@@ -57,6 +63,8 @@ export default async function CheckoutPage({
     <CheckoutClient
       locale={locale}
       onlinePaymentsAvailable={areOnlinePaymentsAvailable()}
+      storeSettings={storeSettings}
+      isSignedIn={isSignedIn}
       prefill={{ email, availableCreditKwd: Math.max(0, availableCreditKwd) }}
     />
   );

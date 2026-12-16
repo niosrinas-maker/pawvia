@@ -9,6 +9,7 @@ import { buildProductJsonLd, buildStoreMetadata, serializeJsonLd } from "@/lib/s
 import { getProductBySlug } from "@/lib/supabase/catalog";
 import { getProductRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient, createSessionServerClient } from "@/lib/supabase/server";
+import { getBreeds, getStoreSettings } from "@/lib/supabase/settings";
 import type { ImageEntry, PetProfileRow, PetType, ProductSize, ReviewRow } from "@/types/db";
 import { isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
 import { ProductDetailClient } from "@/components/product/ProductDetailClient";
@@ -76,16 +77,25 @@ function collectProductImageUrls(entries: Array<ImageEntry | undefined>): string
 
 export default async function ProductDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale, slug } = await params;
+  const sp = await searchParams;
   setRequestLocale(locale);
 
-  const [{ product, bundlePartners, relatedProducts }, tNav] = await Promise.all([
-    getProductBySlug(slug),
-    getTranslations({ locale, namespace: "nav" }),
-  ]);
+  const colorParam = typeof sp.color === "string" ? sp.color : Array.isArray(sp.color) ? sp.color[0] : undefined;
+  const sizeParam = typeof sp.size === "string" ? sp.size : Array.isArray(sp.size) ? sp.size[0] : undefined;
+
+  const [{ product, bundlePartners, relatedProducts }, tNav, storeSettings, breeds] =
+    await Promise.all([
+      getProductBySlug(slug),
+      getTranslations({ locale, namespace: "nav" }),
+      getStoreSettings(),
+      getBreeds(),
+    ]);
 
   if (!product) {
     notFound();
@@ -93,6 +103,7 @@ export default async function ProductDetailPage({
 
   const reviews = await getCachedApprovedReviews(product.id);
   let isSignedIn = false;
+  let rewardBalancePoints = 0;
   let matchedPet: { name: string; recommendedSize: ProductSize; species: PetType } | null = null;
 
   const cookieStore = await cookies();
@@ -105,30 +116,46 @@ export default async function ProductDetailPage({
         data: { user },
       } = await sessionSb.auth.getUser();
       isSignedIn = Boolean(user);
-      if (user && product.category === "clothing") {
-        const { data: petsData } = await sessionSb
-          .from("pet_profiles")
-          .select("name, species, recommended_size")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true });
+      if (user) {
+        if (storeSettings.rewards.enabled) {
+          try {
+            const { data: balData } = await sessionSb
+              .from("my_reward_balance")
+              .select("balance_points")
+              .eq("user_id", user.id)
+              .maybeSingle();
+            if (balData && typeof balData.balance_points === "number") {
+              rewardBalancePoints = balData.balance_points;
+            }
+          } catch {
+            // Gracefully ignore before 0013 migration runs
+          }
+        }
+        if (product.category === "clothing") {
+          const { data: petsData } = await sessionSb
+            .from("pet_profiles")
+            .select("name, species, recommended_size")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: true });
 
-        const pets = (petsData ?? []) as unknown as Array<
-          Pick<PetProfileRow, "name" | "species" | "recommended_size">
-        >;
-        const match = pets.find(
-          (pet) =>
-            pet.recommended_size &&
-            product.pet_types.includes(pet.species) &&
-            (product.product_variants ?? []).some(
-              (v) => v.size === pet.recommended_size && v.stock_qty > 0,
-            ),
-        );
-        if (match && match.recommended_size) {
-          matchedPet = {
-            name: match.name,
-            recommendedSize: match.recommended_size,
-            species: match.species,
-          };
+          const pets = (petsData ?? []) as unknown as Array<
+            Pick<PetProfileRow, "name" | "species" | "recommended_size">
+          >;
+          const match = pets.find(
+            (pet) =>
+              pet.recommended_size &&
+              product.pet_types.includes(pet.species) &&
+              (product.product_variants ?? []).some(
+                (v) => v.size === pet.recommended_size && v.stock_qty > 0,
+              ),
+          );
+          if (match && match.recommended_size) {
+            matchedPet = {
+              name: match.name,
+              recommendedSize: match.recommended_size,
+              species: match.species,
+            };
+          }
         }
       }
     }
@@ -186,6 +213,11 @@ export default async function ProductDetailPage({
         matchedPet={matchedPet}
         isSignedIn={isSignedIn}
         livePaymentsEnabled={isLivePaymentConfigured()}
+        storeSettings={storeSettings}
+        breeds={breeds}
+        rewardBalancePoints={rewardBalancePoints}
+        initialColorParam={colorParam}
+        initialSizeParam={sizeParam}
         locale={locale}
       />
     </>

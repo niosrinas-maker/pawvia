@@ -147,6 +147,7 @@ export const STORE_CONFIG = {
   codOtpThresholdKwd: Number(process.env.NEXT_PUBLIC_COD_OTP_THRESHOLD_KWD || "20"),
   showEmptyCollections: false,
   cardDefaultMediaTouch: "on_pet" as "on_pet" | "studio",
+  minSpinFrames: 12,
   supportedLocales: ["en", "ar"] as const,
   defaultLocale: "en" as const,
 } as const;
