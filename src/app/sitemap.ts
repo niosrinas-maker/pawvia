@@ -5,6 +5,7 @@ import { filterLaunchProducts } from "@/lib/demo-filter";
 import { getSiteUrl } from "@/lib/seo";
 import { getPublishedCareArticles } from "@/lib/supabase/care";
 import { PET_SLUG_TO_TYPE, VALID_CATEGORIES } from "@/lib/supabase/catalog";
+import { getActiveCollections, getCollectionCounts } from "@/lib/supabase/collections";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { ProductWithVariants } from "@/types/db";
@@ -38,9 +39,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const locales = ["en", "ar"] as const;
   const petSlugs = ["dogs", "cats", "birds", "small-pets"] as const;
-  const [counts, articles] = await Promise.all([
+  const [counts, articles, collections, collectionCounts] = await Promise.all([
     getActiveCatalogCounts(),
     getPublishedCareArticles(),
+    getActiveCollections(),
+    getCollectionCounts(),
   ]);
   const fallbackModified = new Date("2026-12-01T00:00:00Z");
 
@@ -104,6 +107,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         entries.push(
           withAlternates(siteUrl, `/pets/${pet}`, locale, {
             lastModified: fallbackModified,
+            changeFrequency: "weekly",
+            priority: 0.8,
+          }),
+        );
+      }
+    }
+
+    for (const col of collections) {
+      if (!col.href && (collectionCounts[col.slug] ?? 0) > 0) {
+        const colModified = new Date(col.updated_at || col.created_at);
+        entries.push(
+          withAlternates(siteUrl, `/collections/${col.slug}`, locale, {
+            lastModified: Number.isNaN(colModified.getTime()) ? fallbackModified : colModified,
             changeFrequency: "weekly",
             priority: 0.8,
           }),

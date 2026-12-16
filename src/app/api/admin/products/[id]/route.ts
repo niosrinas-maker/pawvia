@@ -114,6 +114,7 @@ export async function PATCH(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     revalidateTag("catalog-counts", "max");
+    revalidateTag("collection-counts", "max");
   }
 
   return NextResponse.json({ ok: true });
@@ -138,5 +139,6 @@ export async function DELETE(
   }
 
   revalidateTag("catalog-counts", "max");
+  revalidateTag("collection-counts", "max");
   return NextResponse.json({ ok: true });
 }

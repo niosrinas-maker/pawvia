@@ -86,6 +86,9 @@ export type ProductRow = {
   tags: string[];
   bundle_with: string[];
   bundle_discount_percent: number;
+  key_spec_en?: string | null;
+  key_spec_ar?: string | null;
+  bundle_spotlight?: boolean;
   is_new: boolean;
   is_best_seller: boolean;
   is_featured: boolean;
@@ -107,7 +110,69 @@ export type ProductVariantRow = {
 
 export type ProductWithVariants = ProductRow & {
   product_variants: ProductVariantRow[];
+  product_media?: ProductMediaRow[];
   rating_summary?: ProductRatingSummary | null;
+};
+
+export type BentoSize = "hero" | "wide" | "tall" | "small";
+
+export type CollectionFilter = {
+  pet_type?: PetType;
+  category?: ProductCategory;
+  tag?: string;
+};
+
+export type CollectionRow = {
+  id: string;
+  slug: string;
+  title_en: string;
+  title_ar: string;
+  hook_en: string;
+  hook_ar: string;
+  image_url: string | null;
+  filter: CollectionFilter;
+  href: string | null;
+  bento_size: BentoSize;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PetTipRow = {
+  id: string;
+  title_en: string;
+  title_ar: string;
+  body_en: string;
+  body_ar: string;
+  image_url: string | null;
+  cta_label_en: string;
+  cta_label_ar: string;
+  cta_href: string;
+  sort_order: number;
+  is_active: boolean;
+};
+
+export type ProductMediaKind =
+  | "front"
+  | "side"
+  | "back"
+  | "lifestyle"
+  | "macro"
+  | "detail"
+  | "spin_frame";
+
+export type ProductMediaRow = {
+  id: string;
+  product_id: string;
+  kind: ProductMediaKind;
+  url: string;
+  alt_en: string;
+  alt_ar: string;
+  color_hex: string | null;
+  variant_id: string | null;
+  sort_order: number;
+  created_at: string;
 };
 
 export type PaymentMethod = "knet" | "apple_pay" | "card" | "cod" | "whatsapp";
@@ -424,6 +489,31 @@ export type Database = {
         Update: Partial<Omit<PaymentEventRow, "id">>;
         Relationships: [];
       };
+      collections: {
+        Row: CollectionRow;
+        Insert: Omit<CollectionRow, "id" | "created_at" | "updated_at"> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<CollectionRow, "id">>;
+        Relationships: [];
+      };
+      pet_tips: {
+        Row: PetTipRow;
+        Insert: Omit<PetTipRow, "id"> & { id?: string };
+        Update: Partial<Omit<PetTipRow, "id">>;
+        Relationships: [];
+      };
+      product_media: {
+        Row: ProductMediaRow;
+        Insert: Omit<ProductMediaRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<ProductMediaRow, "id">>;
+        Relationships: [];
+      };
     };
     Views: {
       product_rating_summary: {
@@ -435,6 +525,10 @@ export type Database = {
       admin_low_stock: {
         Args: Record<string, never>;
         Returns: AdminLowStockRow[];
+      };
+      collection_counts: {
+        Args: Record<string, never>;
+        Returns: Array<{ slug: string; product_count: number }>;
       };
       admin_customer_summary: {
         Args: Record<string, never>;

@@ -7,8 +7,10 @@ import {
   VALID_CATEGORIES,
   type CatalogSort,
 } from "@/lib/supabase/catalog";
+import { getActiveCollections, getCollectionCounts } from "@/lib/supabase/collections";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
 import type { PetType, ProductCategory, ProductSize } from "@/types/db";
+import { CategoryBento } from "@/components/home/CategoryBento";
 import { CatalogClient } from "@/components/product/CatalogClient";
 
 type SearchParamsRecord = Record<string, string | string[] | undefined>;
@@ -88,7 +90,7 @@ export default async function ShopPage({
   const q = readSingle(sp, "q");
   const sort = (readSingle(sp, "sort") as CatalogSort | undefined) ?? "featured";
 
-  const [initialResult, counts] = await Promise.all([
+  const [initialResult, counts, collections, collectionCounts] = await Promise.all([
     queryCatalogProducts({
       category,
       pet,
@@ -104,27 +106,37 @@ export default async function ShopPage({
       limit: 8,
     }),
     getActiveCatalogCounts(),
+    getActiveCollections(),
+    getCollectionCounts(),
   ]);
 
   return (
-    <CatalogClient
-      locale={locale}
-      title={t("shopTitle")}
-      subtitle={t("shopSubtitle")}
-      initialResult={initialResult}
-      counts={counts}
-      initialParams={{
-        category,
-        pet,
-        size,
-        color,
-        maxPrice,
-        onlyNew,
-        onlyBestSeller,
-        onlySale,
-        q,
-        sort,
-      }}
-    />
+    <>
+      <CategoryBento
+        collections={collections}
+        counts={collectionCounts}
+        locale={locale}
+        variant="compact"
+      />
+      <CatalogClient
+        locale={locale}
+        title={t("shopTitle")}
+        subtitle={t("shopSubtitle")}
+        initialResult={initialResult}
+        counts={counts}
+        initialParams={{
+          category,
+          pet,
+          size,
+          color,
+          maxPrice,
+          onlyNew,
+          onlyBestSeller,
+          onlySale,
+          q,
+          sort,
+        }}
+      />
+    </>
   );
 }

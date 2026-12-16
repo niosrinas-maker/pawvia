@@ -1103,4 +1103,165 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
       }
     }
   });
+
+  test("V2 Prompt B: CategoryBento, collections/[slug], hover/touch ProductCard, PetTipsSlider, keyboard walkthrough & screenshots", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+
+    // 1. Verify desktop Home order & CategoryBento hides empty collections
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto("/en", { waitUntil: "networkidle" });
+
+    await expect(page.getByTestId("category-bento")).toBeVisible();
+    await expect(page.getByTestId("bento-tile-dogs")).toBeVisible();
+    await expect(page.getByTestId("bento-tile-cats")).toBeVisible();
+    await expect(page.getByTestId("bento-tile-winter-knitwear")).toBeVisible();
+    await expect(page.getByTestId("bento-tile-collars-leashes")).toHaveCount(0);
+    await expect(page.getByTestId("bento-tile-orthopedic-beds")).toHaveCount(0);
+    await expect(page.getByTestId("bento-tile-interactive-toys")).toHaveCount(0);
+
+    const sectionOrder = await page.evaluate(() => {
+      const selectors = [
+        '[data-testid="info-marquee"]',
+        '[data-testid="portal-zoom-section"]',
+        '[data-testid="category-bento"]',
+        '[data-testid="pet-tips-slider"]',
+        '[data-testid="trust-bar"]',
+      ];
+      return selectors.map((sel) => {
+        const el = document.querySelector(sel);
+        return el ? el.getBoundingClientRect().top + window.scrollY : -1;
+      });
+    });
+    expect(sectionOrder.every((y) => y > 0)).toBe(true);
+    for (let i = 1; i < sectionOrder.length; i += 1) {
+      expect(sectionOrder[i]!).toBeGreaterThan(sectionOrder[i - 1]!);
+    }
+
+    // 2. Navigate to /collections/winter-knitwear & /shop compact bento
+    await page.getByTestId("bento-tile-winter-knitwear").click();
+    await expect(page).toHaveURL(/\/en\/collections\/winter-knitwear/, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1, name: /Winter Knitwear/i })).toBeVisible();
+    await expect(page.getByTestId("product-card-nordic-fair-isle-knit-sweater")).toBeVisible();
+
+    await page.goto("/en/shop", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("category-bento-compact")).toBeVisible();
+
+    // 3. Hover-reveal ProductCard: lazy decode on hover, zero layout shift, key-spec badge, desktop popover VariantPicker
+    const nordicCard = page.getByTestId("product-card-nordic-fair-isle-knit-sweater");
+    const boxBeforeHover = await nordicCard.boundingBox();
+    expect(boxBeforeHover).not.toBeNull();
+
+    // Before hovering, secondary lifestyle hero-cat should NOT have been mounted inside the card
+    const secondaryLayerBefore = await nordicCard.locator('img[alt*="worn by pet"]').count();
+    expect(secondaryLayerBefore).toBe(0);
+
+    await nordicCard.hover();
+    await page.waitForTimeout(350);
+    const boxAfterHover = await nordicCard.boundingBox();
+    expect(boxAfterHover?.height).toBe(boxBeforeHover?.height);
+    await expect(nordicCard.getByText(/Warm acrylic knit/i)).toBeVisible();
+
+    await page.getByTestId("quick-add-nordic-fair-isle-knit-sweater").click();
+    const desktopPopover = page.getByTestId("quick-add-popover-nordic-fair-isle-knit-sweater");
+    await expect(desktopPopover).toBeVisible();
+    await expect(desktopPopover.getByText(/SKU:/i)).toBeVisible();
+    await expect(desktopPopover.getByText(/Color:\s*Black/i)).toBeVisible();
+    await expect(desktopPopover.getByRole("button", { name: /Select a size/i })).toBeDisabled();
+    await desktopPopover.getByRole("button", { name: "M", exact: true }).click();
+    await desktopPopover.getByRole("button", { name: /Add to Cart/i }).click();
+    await expect(desktopPopover).toHaveCount(0);
+
+    // Keyboard Escape walkthrough
+    await nordicCard.focus();
+    await page.getByTestId("quick-add-nordic-fair-isle-knit-sweater").focus();
+    await page.keyboard.press("Enter");
+    await expect(desktopPopover).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(desktopPopover).toHaveCount(0);
+
+    // 4. Touch device ProductCard: 44px media toggle pill & mobile BottomSheet
+    const touchCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const touchPage = await touchCtx.newPage();
+    await touchPage.goto("/en/shop", { waitUntil: "networkidle" });
+    const touchToggle = touchPage.getByTestId("media-toggle-nordic-fair-isle-knit-sweater");
+    await expect(touchToggle).toBeVisible();
+    const toggleBox = await touchToggle.boundingBox();
+    expect(toggleBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await touchToggle.tap();
+    await expect(touchToggle).toHaveAttribute("aria-pressed", "true");
+
+    await touchPage.getByTestId("quick-add-nordic-fair-isle-knit-sweater").tap();
+    await expect(touchPage.getByTestId("quick-add-sheet-nordic-fair-isle-knit-sweater")).toBeVisible();
+    await touchCtx.close();
+
+    // 5. PetTipsSlider dots via IntersectionObserver & responsive EN/AR screenshots (360, 390, 768, 1280)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/en", { waitUntil: "networkidle" });
+    const tipsSlider = page.getByTestId("pet-tips-slider");
+    await tipsSlider.scrollIntoViewIfNeeded();
+    await expect(tipsSlider).toBeVisible();
+    await tipsSlider.getByRole("button", { name: /Next tip/i }).click();
+    await page.waitForTimeout(450);
+    await expect(tipsSlider.getByRole("tab").nth(1)).toHaveAttribute("aria-selected", "true");
+
+    // Measure CLS on 390px home
+    const clsScore = await page.evaluate(async () => {
+      return await new Promise<number>((resolve) => {
+        let total = 0;
+        const po = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const shift = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number };
+            if (!shift.hadRecentInput) total += shift.value ?? 0;
+          }
+        });
+        try {
+          po.observe({ type: "layout-shift", buffered: true });
+        } catch {
+          resolve(0);
+          return;
+        }
+        setTimeout(() => {
+          po.disconnect();
+          resolve(total);
+        }, 300);
+      });
+    });
+    expect(clsScore).toBeLessThan(0.05);
+
+    for (const width of [360, 390, 768, 1280] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const loc of ["en", "ar"] as const) {
+        await page.goto(`/${loc}`, { waitUntil: "domcontentloaded" });
+        await page.waitForTimeout(300);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `Overflow on /${loc} at ${width}px`).toBeLessThanOrEqual(1);
+
+        if (process.env.E2E_SCREENSHOT_DIR) {
+          await page.getByTestId("category-bento").scrollIntoViewIfNeeded();
+          await page.waitForTimeout(250);
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/v2b-bento-${loc}-${width}.png`,
+            fullPage: false,
+            caret: "initial",
+          });
+          await page.getByTestId("pet-tips-slider").scrollIntoViewIfNeeded();
+          await page.waitForTimeout(250);
+          await page.screenshot({
+            path: `${process.env.E2E_SCREENSHOT_DIR}/v2b-tips-${loc}-${width}.png`,
+            fullPage: false,
+            caret: "initial",
+          });
+        }
+      }
+    }
+  });
 });

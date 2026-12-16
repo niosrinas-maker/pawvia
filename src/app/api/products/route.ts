@@ -42,9 +42,12 @@ export async function GET(request: NextRequest) {
   const page = Math.max(1, Number(sp.get("page") ?? "1") || 1);
   const limit = Math.max(1, Math.min(24, Number(sp.get("limit") ?? "8") || 8));
 
+  const tag = sp.get("tag")?.trim() || undefined;
+
   const result = await queryCatalogProducts({
     category,
     pet,
+    tag,
     size,
     color: sp.get("color") || undefined,
     minPrice: Number.isFinite(minPrice) ? minPrice : undefined,

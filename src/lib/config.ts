@@ -145,6 +145,8 @@ export const STORE_CONFIG = {
   codRoundingStepKwd: 0.005,
   codOtpEnabled: process.env.NEXT_PUBLIC_COD_OTP_ENABLED === "true",
   codOtpThresholdKwd: Number(process.env.NEXT_PUBLIC_COD_OTP_THRESHOLD_KWD || "20"),
+  showEmptyCollections: false,
+  cardDefaultMediaTouch: "on_pet" as "on_pet" | "studio",
   supportedLocales: ["en", "ar"] as const,
   defaultLocale: "en" as const,
 } as const;

@@ -102,6 +102,19 @@
   "home": {
     "categoriesTitle": "Shop by Category",
     "categoriesSubtitle": "Curated boutique essentials crafted for comfort, play, and style.",
+    "bentoTitle": "Shop by Collection",
+    "bentoSubtitle": "Curated pet capsules for Kuwait — explore by companion, season, or comfort.",
+    "bentoCount": "{count, plural, one {# item} other {# items}}",
+    "bundleSpotlightTitle": "Complete the Look & Save",
+    "bundleSpotlightSubtitle": "Pair winter knits with signature accessories for an instant combo discount.",
+    "bundleAddBoth": "Add Both to Bag",
+    "bundleAddedBoth": "Added {primary} + {partner} to cart!",
+    "bundleComboSave": "Save {amount} ({percent}% off)",
+    "tipsTitle": "Did You Know?",
+    "tipsSubtitle": "Quick comfort and sizing notes tailored for pet parents in Kuwait.",
+    "tipsPrev": "Previous tip",
+    "tipsNext": "Next tip",
+    "tipsDotAria": "View tip {index}",
     "petsTitle": "Shop by Pet",
     "petsSubtitle": "Tailored picks for every companion in your Kuwait home.",
     "featuredTitle": "Featured Boutique Picks",
@@ -158,7 +171,11 @@
     "inStock": "In Stock",
     "onlyLeft": "Only {count} left!",
     "ratingLabel": "{rating} out of 5 stars",
-    "fitsPet": "Fits {name}"
+    "fitsPet": "Fits {name}",
+    "skuLabel": "SKU",
+    "toggleMediaStudio": "Studio / Front",
+    "toggleMediaOnPet": "On pet / Close-up",
+    "toggleMediaMacro": "Texture / Close-up"
   },
   "catalog": {
     "shopTitle": "Pawvia Boutique Catalog",

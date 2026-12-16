@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
 import { shouldShowDemoContent } from "@/lib/env";
+import { attachProductMedia } from "@/lib/supabase/media";
 import { attachRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import { reconcileExpiredHoldsOnProducts } from "@/lib/supabase/stock";
@@ -12,6 +13,7 @@ export type CatalogSort = "featured" | "newest" | "price_asc" | "price_desc" | "
 export interface CatalogFilters {
   category?: ProductCategory;
   pet?: PetType;
+  tag?: string;
   size?: ProductSize;
   color?: string;
   minPrice?: number;
@@ -84,6 +86,10 @@ export function applyCatalogFiltersInMemory(
   if (filters.pet) {
     const pet = filters.pet;
     filtered = filtered.filter((p) => p.pet_types.includes(pet));
+  }
+  if (filters.tag) {
+    const targetTag = filters.tag;
+    filtered = filtered.filter((p) => p.tags.includes(targetTag));
   }
   if (filters.size) {
     const targetSize = filters.size;
@@ -177,6 +183,9 @@ async function fetchCatalogProductsUncached(
     if (filters.pet) {
       queryBuilder = queryBuilder.contains("pet_types", [filters.pet]);
     }
+    if (filters.tag) {
+      queryBuilder = queryBuilder.contains("tags", [filters.tag]);
+    }
     if (filters.onlyNew) {
       queryBuilder = queryBuilder.eq("is_new", true);
     }
@@ -197,10 +206,23 @@ async function fetchCatalogProductsUncached(
 
     const rows = data as unknown as ProductWithVariants[];
     const result = applyCatalogFiltersInMemory(rows, filters);
-    const enrichedProducts = await attachRatingSummaries(result.products);
+    const [enrichedProducts, withMedia] = await Promise.all([
+      attachRatingSummaries(result.products),
+      attachProductMedia(result.products),
+    ]);
+    const mediaById = new Map(withMedia.map((p) => [p.id, p]));
     return {
       ...result,
-      products: enrichedProducts,
+      products: enrichedProducts.map((p) => {
+        const enrichedMedia = mediaById.get(p.id);
+        return {
+          ...p,
+          key_spec_en: enrichedMedia?.key_spec_en ?? p.key_spec_en,
+          key_spec_ar: enrichedMedia?.key_spec_ar ?? p.key_spec_ar,
+          bundle_spotlight: enrichedMedia?.bundle_spotlight ?? p.bundle_spotlight,
+          product_media: enrichedMedia?.product_media ?? [],
+        };
+      }),
       source: "supabase",
     };
   } catch {
@@ -288,16 +310,34 @@ async function fetchProductBySlugUncached(
           (relatedRes.data ?? []) as unknown as ProductWithVariants[],
           showDemo,
         );
-        const enriched = await attachRatingSummaries([
-          rawProduct,
-          ...bundlePartners,
-          ...relatedProducts,
+        const [enriched, withMedia] = await Promise.all([
+          attachRatingSummaries([
+            rawProduct,
+            ...bundlePartners,
+            ...relatedProducts,
+          ]),
+          attachProductMedia([
+            rawProduct,
+            ...bundlePartners,
+            ...relatedProducts,
+          ]),
         ]);
+        const mediaById = new Map(withMedia.map((p) => [p.id, p]));
+        const withMergedMedia = enriched.map((p) => {
+          const enrichedMedia = mediaById.get(p.id);
+          return {
+            ...p,
+            key_spec_en: enrichedMedia?.key_spec_en ?? p.key_spec_en,
+            key_spec_ar: enrichedMedia?.key_spec_ar ?? p.key_spec_ar,
+            bundle_spotlight: enrichedMedia?.bundle_spotlight ?? p.bundle_spotlight,
+            product_media: enrichedMedia?.product_media ?? [],
+          };
+        });
 
         return {
-          product: enriched[0] ?? rawProduct,
-          bundlePartners: enriched.slice(1, 1 + bundlePartners.length),
-          relatedProducts: enriched.slice(1 + bundlePartners.length),
+          product: withMergedMedia[0] ?? rawProduct,
+          bundlePartners: withMergedMedia.slice(1, 1 + bundlePartners.length),
+          relatedProducts: withMergedMedia.slice(1 + bundlePartners.length),
           source: "supabase",
         };
       }

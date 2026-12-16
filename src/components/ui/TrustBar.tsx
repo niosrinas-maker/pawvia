@@ -52,7 +52,7 @@ export function TrustBar({
     <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" aria-label={items[0]!.title}>
       <div
         data-testid="trust-bar"
-        className="flex gap-2 overflow-x-auto rounded-[20px] border border-chocolate/10 bg-white p-2.5 shadow-paw-soft sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:rounded-[24px] sm:p-4 lg:grid-cols-4 lg:gap-4 lg:p-5"
+        className="flex gap-2 overflow-x-auto no-scrollbar rounded-[20px] border border-chocolate/10 bg-white p-2.5 shadow-paw-soft sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:rounded-[24px] sm:p-4 lg:grid-cols-4 lg:gap-4 lg:p-5"
       >
         {items.map((item) => {
           const Icon = item.icon;

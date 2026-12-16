@@ -64,8 +64,11 @@ export async function POST(request: NextRequest) {
     animation_config: input.animation_config,
     size_chart: input.size_chart ?? null,
     tags: input.tags,
+    key_spec_en: input.key_spec_en ?? null,
+    key_spec_ar: input.key_spec_ar ?? null,
     bundle_with: input.bundle_with,
     bundle_discount_percent: input.bundle_discount_percent,
+    bundle_spotlight: input.bundle_spotlight,
     is_new: input.is_new,
     is_best_seller: input.is_best_seller,
     is_featured: input.is_featured,
@@ -108,5 +111,6 @@ export async function POST(request: NextRequest) {
   }
 
   revalidateTag("catalog-counts", "max");
+  revalidateTag("collection-counts", "max");
   return NextResponse.json({ ok: true, id: input.id });
 }

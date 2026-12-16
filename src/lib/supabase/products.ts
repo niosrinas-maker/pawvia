@@ -1,5 +1,6 @@
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
+import { attachProductMedia } from "@/lib/supabase/media";
 import { attachRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import { reconcileExpiredHoldsOnProducts } from "@/lib/supabase/stock";
@@ -59,16 +60,25 @@ export async function getFeaturedProducts(limit = 4): Promise<FeaturedProductsRe
     }
 
     const filtered = filterLaunchProducts(data as unknown as ProductWithVariants[]).slice(0, limit);
-    const [enriched, stockAware] = await Promise.all([
+    const [enriched, withMedia, stockAware] = await Promise.all([
       attachRatingSummaries(filtered),
+      attachProductMedia(filtered),
       reconcileExpiredHoldsOnProducts(filtered),
     ]);
+    const mediaById = new Map(withMedia.map((p) => [p.id, p]));
     const reconciledById = new Map(stockAware.map((p) => [p.id, p.product_variants]));
     return {
-      products: enriched.map((p) => ({
-        ...p,
-        product_variants: reconciledById.get(p.id) ?? p.product_variants,
-      })),
+      products: enriched.map((p) => {
+        const enrichedMedia = mediaById.get(p.id);
+        return {
+          ...p,
+          key_spec_en: enrichedMedia?.key_spec_en ?? p.key_spec_en,
+          key_spec_ar: enrichedMedia?.key_spec_ar ?? p.key_spec_ar,
+          bundle_spotlight: enrichedMedia?.bundle_spotlight ?? p.bundle_spotlight,
+          product_media: enrichedMedia?.product_media ?? [],
+          product_variants: reconciledById.get(p.id) ?? p.product_variants,
+        };
+      }),
       source: "supabase",
       warning: null,
     };

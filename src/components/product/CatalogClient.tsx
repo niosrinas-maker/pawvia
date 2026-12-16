@@ -39,7 +39,9 @@ interface CatalogClientProps {
   };
   lockedCategory?: ProductCategory;
   lockedPet?: PetType;
+  lockedTag?: string;
   focusSearch?: boolean;
+  hideHeader?: boolean;
   counts?: ActiveCatalogCounts;
 }
 
@@ -62,7 +64,9 @@ export function CatalogClient({
   initialParams,
   lockedCategory,
   lockedPet,
+  lockedTag,
   focusSearch = false,
+  hideHeader = false,
   counts,
 }: CatalogClientProps) {
   const visiblePetKeys = counts ? PET_KEYS.filter((key) => (counts.pets[key] ?? 0) > 0) : PET_KEYS;
@@ -137,6 +141,7 @@ export function CatalogClient({
     const apiParams = new URLSearchParams(queryParams);
     if (lockedCategory) apiParams.set("category", lockedCategory);
     if (lockedPet) apiParams.set("pet", lockedPet);
+    if (lockedTag) apiParams.set("tag", lockedTag);
     apiParams.set("page", "1");
     apiParams.set("limit", "8");
 
@@ -179,6 +184,7 @@ export function CatalogClient({
     sort,
     lockedCategory,
     lockedPet,
+    lockedTag,
     pathname,
     router,
   ]);
@@ -188,6 +194,7 @@ export function CatalogClient({
     const apiParams = new URLSearchParams();
     if (lockedCategory ?? category) apiParams.set("category", (lockedCategory ?? category)!);
     if (lockedPet ?? pet) apiParams.set("pet", (lockedPet ?? pet)!);
+    if (lockedTag) apiParams.set("tag", lockedTag);
     if (size) apiParams.set("size", size);
     if (color) apiParams.set("color", color);
     if (maxPrice < 15) apiParams.set("maxPrice", String(maxPrice));
@@ -405,11 +412,15 @@ export function CatalogClient({
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Header Banner */}
       <div className="rounded-[24px] bg-white p-6 shadow-paw-soft sm:p-8 text-start">
-        <h1 className="font-display text-3xl font-bold text-chocolate sm:text-4xl">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-chocolate-soft sm:text-base">{subtitle}</p>
+        {!hideHeader && (
+          <>
+            <h1 className="font-display text-3xl font-bold text-chocolate sm:text-4xl">{title}</h1>
+            <p className="mt-2 max-w-2xl text-sm text-chocolate-soft sm:text-base">{subtitle}</p>
+          </>
+        )}
 
         {/* Search + Sort Bar */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className={hideHeader ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" : "mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
           <div className="relative flex-1 max-w-md">
             <Search
               className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"

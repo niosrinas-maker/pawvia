@@ -102,6 +102,19 @@
   "home": {
     "categoriesTitle": "تسوّق حسب الفئة",
     "categoriesSubtitle": "تشكيلة بوتيك مختارة تجمع بين الراحة والأناقة وجودة التصنيع.",
+    "bentoTitle": "تسوّق حسب المجموعة",
+    "bentoSubtitle": "تشكيلات مختارة لرفيقك في الكويت — اختر حسب الأليف أو الموسم أو الراحة.",
+    "bentoCount": "{count, plural, zero {0 منتج} one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجاً} other {# منتج}}",
+    "bundleSpotlightTitle": "أكمل الإطلالة ووفّر",
+    "bundleSpotlightSubtitle": "اجمع بين الكنزات الشتوية والإكسسوارات المميزة واحصل على خصم الطقم الفوري.",
+    "bundleAddBoth": "أضف الاثنين للسلة",
+    "bundleAddedBoth": "تمت إضافة {primary} + {partner} إلى السلة!",
+    "bundleComboSave": "وفّر {amount} (خصم {percent}%)",
+    "tipsTitle": "هل تعلم؟",
+    "tipsSubtitle": "نصائح سريعة للراحة واختيار المقاس مصممة لأصحاب الحيوانات الأليفة في الكويت.",
+    "tipsPrev": "النصيحة السابقة",
+    "tipsNext": "النصيحة التالية",
+    "tipsDotAria": "عرض النصيحة {index}",
     "petsTitle": "تسوّق حسب الحيوان الأليف",
     "petsSubtitle": "اختيارات مصممة لكل رفيق أليف في منزلك بالكويت.",
     "featuredTitle": "مختارات البوتيك المميزة",
@@ -158,7 +171,11 @@
     "inStock": "متوفر",
     "onlyLeft": "متبقي {count} فقط!",
     "ratingLabel": "{rating} من 5 نجوم",
-    "fitsPet": "يناسب {name}"
+    "fitsPet": "يناسب {name}",
+    "skuLabel": "الرمز",
+    "toggleMediaStudio": "عرض الاستوديو",
+    "toggleMediaOnPet": "على الأليف / لقطة قريبة",
+    "toggleMediaMacro": "تفاصيل الخامة"
   },
   "catalog": {
     "shopTitle": "كتالوج بوتيك بافيا",

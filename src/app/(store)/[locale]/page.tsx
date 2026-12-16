@@ -1,21 +1,31 @@
 import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { isLivePaymentConfigured } from "@/lib/payments";
 import { buildHomeJsonLd, buildStoreMetadata, serializeJsonLd } from "@/lib/seo";
-import { getFeaturedCollection } from "@/lib/supabase/collections";
-import { getActiveBanner } from "@/lib/supabase/banners";
-import { getActiveCatalogCounts } from "@/lib/supabase/counts";
+import {
+  getActiveCollections,
+  getBundleSpotlightProducts,
+  getCollectionCounts,
+  getFeaturedCollection,
+} from "@/lib/supabase/collections";
 import { getFeaturedProducts } from "@/lib/supabase/products";
+import { getActivePetTips } from "@/lib/supabase/tips";
 import { HeroSection } from "@/components/home/HeroSection";
 import { InfoMarquee } from "@/components/home/InfoMarquee";
 import { PortalZoomSection } from "@/components/home/PortalZoomSection";
-import { TrustBar } from "@/components/ui/TrustBar";
-import { CategoryGrid } from "@/components/home/CategoryGrid";
-import { PetStrip } from "@/components/home/PetStrip";
+import { CategoryBento } from "@/components/home/CategoryBento";
 import { FeaturedSection } from "@/components/home/FeaturedSection";
-import { CampaignBanner } from "@/components/home/CampaignBanner";
+import { TrustBar } from "@/components/ui/TrustBar";
 import { CareCornerTeaser } from "@/components/home/CareCornerTeaser";
 import { VipReferralTeaser } from "@/components/home/VipReferralTeaser";
+
+const BundleSpotlight = dynamic(() =>
+  import("@/components/home/BundleSpotlight").then((m) => m.BundleSpotlight),
+);
+const PetTipsSlider = dynamic(() =>
+  import("@/components/home/PetTipsSlider").then((m) => m.PetTipsSlider),
+);
 
 export async function generateMetadata({
   params,
@@ -42,12 +52,15 @@ export default async function HomePage({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [featured, featuredCollection, campaignBanner, counts] = await Promise.all([
-    getFeaturedProducts(4),
-    getFeaturedCollection(),
-    getActiveBanner("campaign"),
-    getActiveCatalogCounts(),
-  ]);
+  const [featured, featuredCollection, collections, collectionCounts, bundlePairs, petTips] =
+    await Promise.all([
+      getFeaturedProducts(4),
+      getFeaturedCollection(),
+      getActiveCollections(),
+      getCollectionCounts(),
+      getBundleSpotlightProducts(3),
+      getActivePetTips(),
+    ]);
 
   const livePaymentsEnabled = isLivePaymentConfigured();
   const homeJsonLd = buildHomeJsonLd(locale);
@@ -68,15 +81,19 @@ export default async function HomePage({
         products={featured.products}
         locale={locale}
       />
-      <TrustBar locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
-      <CategoryGrid counts={counts.categories} />
-      <PetStrip counts={counts.pets} />
+      <CategoryBento
+        collections={collections}
+        counts={collectionCounts}
+        locale={locale}
+      />
       <FeaturedSection
         products={featured.products}
         source={featured.source}
         locale={locale}
       />
-      <CampaignBanner locale={locale} banner={campaignBanner} />
+      <BundleSpotlight pairs={bundlePairs} locale={locale} />
+      <PetTipsSlider tips={petTips} locale={locale} />
+      <TrustBar locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
       <CareCornerTeaser />
       <VipReferralTeaser />
     </main>
