@@ -20,7 +20,7 @@ export default async function AdminEditProductPage({
   const [prodRes, othersRes, lowRes] = await Promise.all([
     supabase
       .from("products")
-      .select("*, product_variants(*)")
+      .select("*, product_variants(*), product_media(*)")
       .eq("id", id)
       .maybeSingle(),
     supabase

@@ -3,24 +3,62 @@
 import Image from "next/image";
 import { useState, type DragEvent } from "react";
 import imageCompression from "browser-image-compression";
-import { ArrowLeft, ArrowRight, Crop, ImagePlus, Trash2, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Crop,
+  ImagePlus,
+  Rotate3d,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { generateCroppedWebpFile } from "@/lib/admin/crop-webp";
 import { validateImageUpload } from "@/lib/admin/upload-validation";
 import { resolveImageCrop, resolveImageUrl } from "@/lib/images";
-import type { ImageCrop, ImageEntry, ProductCategory, ProductImages } from "@/types/db";
+import type {
+  ImageCrop,
+  ImageEntry,
+  ProductCategory,
+  ProductImages,
+  ProductMediaKind,
+  ProductMediaRow,
+} from "@/types/db";
 import { Button } from "@/components/ui/Button";
 import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
 import { Modal } from "@/components/ui/Overlay";
 import { Slider } from "@/components/ui/Slider";
+import { SegmentedControl } from "@/components/ui/Tabs";
 import { useToast } from "@/components/ui/Toast";
 
 type SingleSlot = "main" | "front" | "side" | "back";
+
+export type DraftProductMedia = {
+  id: string;
+  kind: ProductMediaKind;
+  url: string;
+  alt_en: string;
+  alt_ar: string;
+  color_hex: string | null;
+  variant_id: string | null;
+  sort_order: number;
+};
+
+export interface VariantLinkOption {
+  id?: string;
+  size: string;
+  color_name: string;
+  color_hex: string;
+  sku: string;
+}
 
 interface MultiAngleUploaderProps {
   productId: string;
   category: ProductCategory;
   images: ProductImages;
   onChange: (next: ProductImages) => void;
+  productMedia?: DraftProductMedia[] | ProductMediaRow[];
+  onProductMediaChange?: (next: DraftProductMedia[]) => void;
+  variants?: VariantLinkOption[];
 }
 
 const SINGLE_SLOTS: Array<{ key: SingleSlot; label: string; required?: boolean }> = [
@@ -30,12 +68,28 @@ const SINGLE_SLOTS: Array<{ key: SingleSlot; label: string; required?: boolean }
   { key: "back", label: "Back View" },
 ];
 
+const EXTRA_MEDIA_KINDS: Array<{ id: Exclude<ProductMediaKind, "spin_frame">; label: string }> = [
+  { id: "front", label: "Front Angle" },
+  { id: "side", label: "Side Angle" },
+  { id: "back", label: "Back Angle" },
+  { id: "lifestyle", label: "On Pet (Lifestyle)" },
+  { id: "macro", label: "Macro / Fabric Close-up" },
+  { id: "detail", label: "Detail Shot" },
+];
+
 export function MultiAngleUploader({
   productId,
   images,
   onChange,
+  productMedia = [],
+  onProductMediaChange,
+  variants = [],
 }: MultiAngleUploaderProps) {
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<"studio" | "tagged" | "spin">("studio");
+  const [newMediaKind, setNewMediaKind] =
+    useState<Exclude<ProductMediaKind, "spin_frame">>("macro");
+  const [spinPreviewIndex, setSpinPreviewIndex] = useState(0);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
 
@@ -49,10 +103,14 @@ export function MultiAngleUploader({
 
   const [savingCrop, setSavingCrop] = useState(false);
 
-  const uploadCompressedWebpFile = async (webpFile: File, slotName: string): Promise<string | null> => {
+  const uploadCompressedWebpFile = async (
+    webpFile: File,
+    slotName: string,
+    uploadKind: "product-image" | "product-media" | "spin-frame" = "product-image",
+  ): Promise<string | null> => {
     const fd = new FormData();
     fd.append("file", webpFile);
-    fd.append("kind", "product-image");
+    fd.append("kind", uploadKind);
     fd.append("productId", productId);
     fd.append("slot", slotName);
 
@@ -70,7 +128,11 @@ export function MultiAngleUploader({
     return data.url;
   };
 
-  const compressAndUpload = async (file: File, slotName: string): Promise<string | null> => {
+  const compressAndUpload = async (
+    file: File,
+    slotName: string,
+    uploadKind: "product-image" | "product-media" | "spin-frame" = "product-image",
+  ): Promise<string | null> => {
     const rawCheck = validateImageUpload({ name: file.name, type: file.type, size: file.size }, "raw");
     if (!rawCheck.ok) {
       toast(rawCheck.error, "error");
@@ -91,7 +153,7 @@ export function MultiAngleUploader({
       });
 
       const webpFile = new File([compressed], `${slotName}.webp`, { type: "image/webp" });
-      return await uploadCompressedWebpFile(webpFile, slotName);
+      return await uploadCompressedWebpFile(webpFile, slotName, uploadKind);
     } catch {
       toast("Failed to compress or upload image.", "error");
       return null;
@@ -199,6 +261,106 @@ export function MultiAngleUploader({
     onChange({ ...images, lifestyle: list });
   };
 
+  const normalizedMedia: DraftProductMedia[] = (productMedia ?? []).map((m, idx) => ({
+    id: m.id,
+    kind: m.kind,
+    url: m.url,
+    alt_en: m.alt_en ?? "",
+    alt_ar: m.alt_ar ?? "",
+    color_hex: m.color_hex ?? null,
+    variant_id: m.variant_id ?? null,
+    sort_order: typeof m.sort_order === "number" ? m.sort_order : idx,
+  }));
+
+  const taggedMedia = normalizedMedia.filter((m) => m.kind !== "spin_frame");
+  const spinFrames = normalizedMedia
+    .filter((m) => m.kind === "spin_frame")
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const uniqueColors = Array.from(
+    new Map(variants.map((v) => [v.color_hex, v])).values(),
+  );
+
+  const commitMediaList = (nextTagged: DraftProductMedia[], nextSpin: DraftProductMedia[]) => {
+    if (!onProductMediaChange) return;
+    const merged = [
+      ...nextTagged.map((item, idx) => ({ ...item, sort_order: idx })),
+      ...nextSpin.map((item, idx) => ({ ...item, sort_order: idx })),
+    ];
+    onProductMediaChange(merged);
+  };
+
+  const handleTaggedMediaFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !onProductMediaChange) return;
+    const nextTagged = [...taggedMedia];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!file) continue;
+      const url = await compressAndUpload(file, `${newMediaKind}-${nextTagged.length + 1}`, "product-media");
+      if (url) {
+        nextTagged.push({
+          id: crypto.randomUUID(),
+          kind: newMediaKind,
+          url,
+          alt_en: "",
+          alt_ar: "",
+          color_hex: null,
+          variant_id: null,
+          sort_order: nextTagged.length,
+        });
+      }
+    }
+    commitMediaList(nextTagged, spinFrames);
+  };
+
+  const handleSpinFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !onProductMediaChange) return;
+    const sortedFiles = Array.from(files)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+      .slice(0, Math.max(0, 36 - spinFrames.length));
+    const nextSpin = [...spinFrames];
+    for (let i = 0; i < sortedFiles.length; i++) {
+      const file = sortedFiles[i];
+      if (!file) continue;
+      const slotName = `frame-${String(nextSpin.length + 1).padStart(2, "0")}`;
+      const url = await compressAndUpload(file, slotName, "spin-frame");
+      if (url) {
+        nextSpin.push({
+          id: crypto.randomUUID(),
+          kind: "spin_frame",
+          url,
+          alt_en: `360° Frame ${nextSpin.length + 1}`,
+          alt_ar: `إطار ٣٦٠° رقم ${nextSpin.length + 1}`,
+          color_hex: null,
+          variant_id: null,
+          sort_order: nextSpin.length,
+        });
+      }
+    }
+    commitMediaList(taggedMedia, nextSpin);
+    setSpinPreviewIndex(0);
+  };
+
+  const moveTagged = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= taggedMedia.length) return;
+    const next = [...taggedMedia];
+    const [moved] = next.splice(idx, 1);
+    if (!moved) return;
+    next.splice(target, 0, moved);
+    commitMediaList(next, spinFrames);
+  };
+
+  const moveSpinFrame = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= spinFrames.length) return;
+    const next = [...spinFrames];
+    const [moved] = next.splice(idx, 1);
+    if (!moved) return;
+    next.splice(target, 0, moved);
+    commitMediaList(taggedMedia, next);
+  };
+
   const existingUrls = Array.from(
     new Set(
       [images.main, images.front, images.side, images.back, ...(images.lifestyle ?? [])]
@@ -207,8 +369,24 @@ export function MultiAngleUploader({
     ),
   );
 
+  const safeSpinIdx =
+    spinFrames.length > 0 ? Math.min(spinPreviewIndex, spinFrames.length - 1) : 0;
+
   return (
     <div className="space-y-6">
+      {onProductMediaChange && (
+        <SegmentedControl
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as "studio" | "tagged" | "spin")}
+          ariaLabel="Media manager tabs"
+          options={[
+            { id: "studio", label: "Studio Angles & Crop" },
+            { id: "tagged", label: `Variant & Macro Media (${taggedMedia.length})` },
+            { id: "spin", label: `360° Spin Frames (${spinFrames.length})` },
+          ]}
+        />
+      )}
+
       {uploadingSlot && (
         <div className="rounded-[16px] bg-peach p-3 text-xs font-bold text-chocolate">
           <div className="flex items-center justify-between">
@@ -223,6 +401,9 @@ export function MultiAngleUploader({
           </div>
         </div>
       )}
+
+      {activeTab === "studio" && (
+        <div className="space-y-6">
 
       {/* Single Angle Zones */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -380,6 +561,327 @@ export function MultiAngleUploader({
           </div>
         )}
       </div>
+
+        </div>
+      )}
+
+      {activeTab === "tagged" && onProductMediaChange && (
+        <div className="space-y-4 rounded-[20px] border border-chocolate/15 bg-cream/70 p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-chocolate">
+                Variant-Linked, Macro &amp; Lifestyle Media (`product_media`)
+              </p>
+              <p className="text-xs text-chocolate-soft">
+                Tag photos with category kind, EN/AR alt text, and link them to a specific swatch color or variant.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Media kind"
+                value={newMediaKind}
+                onChange={(e) =>
+                  setNewMediaKind(e.target.value as Exclude<ProductMediaKind, "spin_frame">)
+                }
+                className="rounded-full border border-chocolate/15 bg-white px-3 py-2 text-xs font-bold text-chocolate"
+              >
+                {EXTRA_MEDIA_KINDS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-chocolate px-4 py-2 text-xs font-bold text-cream hover:bg-[#3a1d13]">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Upload Media</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => void handleTaggedMediaFiles(e.target.files)}
+                />
+              </label>
+            </div>
+          </div>
+
+          {taggedMedia.length === 0 ? (
+            <p className="rounded-[16px] bg-white p-6 text-center text-xs text-chocolate-soft">
+              No extra tagged media yet. Upload fabric macro close-ups, detail shots, or color-specific gallery photos above.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {taggedMedia.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="grid grid-cols-1 gap-3 rounded-[18px] border border-chocolate/10 bg-white p-3 sm:grid-cols-[88px_1fr]"
+                >
+                  <div className="relative h-22 w-22 overflow-hidden rounded-[12px] bg-peach/40">
+                    <Image
+                      src={item.url}
+                      alt={item.alt_en || `Media ${idx + 1}`}
+                      fill
+                      sizes="88px"
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <select
+                      aria-label="Kind"
+                      value={item.kind}
+                      onChange={(e) => {
+                        const next = [...taggedMedia];
+                        next[idx] = { ...item, kind: e.target.value as ProductMediaKind };
+                        commitMediaList(next, spinFrames);
+                      }}
+                      className="rounded-[12px] border border-chocolate/15 bg-cream px-2.5 py-1.5 text-xs font-bold text-chocolate"
+                    >
+                      {EXTRA_MEDIA_KINDS.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Linked Color Swatch"
+                      value={item.color_hex ?? ""}
+                      onChange={(e) => {
+                        const next = [...taggedMedia];
+                        next[idx] = { ...item, color_hex: e.target.value || null };
+                        commitMediaList(next, spinFrames);
+                      }}
+                      className="rounded-[12px] border border-chocolate/15 bg-cream px-2.5 py-1.5 text-xs text-chocolate"
+                    >
+                      <option value="">All colors</option>
+                      {uniqueColors.map((c) => (
+                        <option key={c.color_hex} value={c.color_hex}>
+                          Color: {c.color_name} ({c.color_hex})
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Linked Variant"
+                      value={item.variant_id ?? ""}
+                      onChange={(e) => {
+                        const next = [...taggedMedia];
+                        next[idx] = { ...item, variant_id: e.target.value || null };
+                        commitMediaList(next, spinFrames);
+                      }}
+                      className="rounded-[12px] border border-chocolate/15 bg-cream px-2.5 py-1.5 text-xs text-chocolate"
+                    >
+                      <option value="">No specific variant</option>
+                      {variants
+                        .filter((v) => Boolean(v.id))
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.size} · {v.color_name}
+                          </option>
+                        ))}
+                    </select>
+
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        aria-label="Move media up"
+                        disabled={idx === 0}
+                        onClick={() => moveTagged(idx, -1)}
+                        className="rounded-full p-1.5 text-chocolate hover:bg-peach disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Move media down"
+                        disabled={idx === taggedMedia.length - 1}
+                        onClick={() => moveTagged(idx, 1)}
+                        className="rounded-full p-1.5 text-chocolate hover:bg-peach disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete media"
+                        onClick={() =>
+                          commitMediaList(
+                            taggedMedia.filter((_, i) => i !== idx),
+                            spinFrames,
+                          )
+                        }
+                        className="rounded-full p-1.5 text-danger hover:bg-danger/10 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={item.alt_en}
+                      onChange={(e) => {
+                        const next = [...taggedMedia];
+                        next[idx] = { ...item, alt_en: e.target.value };
+                        commitMediaList(next, spinFrames);
+                      }}
+                      placeholder="Alt text (English)"
+                      className="rounded-[12px] border border-chocolate/15 bg-cream/60 px-2.5 py-1.5 text-xs text-chocolate sm:col-span-1 lg:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={item.alt_ar}
+                      onChange={(e) => {
+                        const next = [...taggedMedia];
+                        next[idx] = { ...item, alt_ar: e.target.value };
+                        commitMediaList(next, spinFrames);
+                      }}
+                      placeholder="وصف الصورة (بالعربية)"
+                      className="rounded-[12px] border border-chocolate/15 bg-cream/60 px-2.5 py-1.5 text-xs text-chocolate sm:col-span-1 lg:col-span-2"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "spin" && onProductMediaChange && (
+        <div className="space-y-4 rounded-[20px] border border-chocolate/15 bg-cream/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-2 text-sm font-bold text-chocolate">
+                <Rotate3d className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                <span>360° Spin Frame Batch Uploader (12–36 sequential frames)</span>
+              </p>
+              <p className="text-xs text-chocolate-soft">
+                {spinFrames.length >= 12
+                  ? `${spinFrames.length} frames uploaded — Storefront unlocks full 360° turntable mode.`
+                  : `${spinFrames.length}/12 minimum frames uploaded. Fewer than 12 renders multi-angle view.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-chocolate px-4 py-2 text-xs font-bold text-cream hover:bg-[#3a1d13]">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Batch Upload Frames</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => void handleSpinFiles(e.target.files)}
+                />
+              </label>
+              {spinFrames.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    commitMediaList(taggedMedia, []);
+                    setSpinPreviewIndex(0);
+                  }}
+                >
+                  Clear All Frames
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {spinFrames.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
+              {/* Interactive Scrub Preview */}
+              <div className="space-y-2.5 rounded-[18px] border border-chocolate/10 bg-white p-3">
+                <div className="relative aspect-square overflow-hidden rounded-[14px] bg-cream">
+                  <Image
+                    src={spinFrames[safeSpinIdx]!.url}
+                    alt={`360 frame ${safeSpinIdx + 1}`}
+                    fill
+                    sizes="240px"
+                    className="object-contain"
+                  />
+                </div>
+                <Slider
+                  id="admin-spin-scrub"
+                  label="Turntable Scrub Preview"
+                  valueDisplay={`${safeSpinIdx + 1}/${spinFrames.length}`}
+                  min={0}
+                  max={Math.max(0, spinFrames.length - 1)}
+                  step={1}
+                  value={safeSpinIdx}
+                  onChange={(e) => setSpinPreviewIndex(Number(e.target.value))}
+                />
+              </div>
+
+              {/* Ordered Frame Grid */}
+              <div className="grid max-h-[340px] grid-cols-3 gap-2.5 overflow-y-auto sm:grid-cols-4 md:grid-cols-6">
+                {spinFrames.map((frame, idx) => (
+                  <div
+                    key={frame.id}
+                    className={`flex flex-col gap-1.5 rounded-[14px] border bg-white p-1.5 ${
+                      idx === safeSpinIdx ? "border-chocolate shadow-xs" : "border-chocolate/10"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSpinPreviewIndex(idx)}
+                      className="relative aspect-square overflow-hidden rounded-[10px] bg-cream cursor-pointer"
+                    >
+                      <Image
+                        src={frame.url}
+                        alt={`Frame ${idx + 1}`}
+                        fill
+                        sizes="96px"
+                        className="object-cover"
+                      />
+                      <span className="absolute top-1 start-1 rounded-full bg-espresso/80 px-1.5 py-0.5 text-[10px] font-bold text-cream">
+                        #{idx + 1}
+                      </span>
+                    </button>
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        aria-label={`Move frame ${idx + 1} left`}
+                        disabled={idx === 0}
+                        onClick={() => moveSpinFrame(idx, -1)}
+                        className="rounded-full p-1 text-chocolate hover:bg-peach disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove frame ${idx + 1}`}
+                        onClick={() =>
+                          commitMediaList(
+                            taggedMedia,
+                            spinFrames.filter((_, i) => i !== idx),
+                          )
+                        }
+                        className="rounded-full p-1 text-danger hover:bg-danger/10 cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move frame ${idx + 1} right`}
+                        disabled={idx === spinFrames.length - 1}
+                        onClick={() => moveSpinFrame(idx, 1)}
+                        className="rounded-full p-1 text-chocolate hover:bg-peach disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-[16px] bg-white p-6 text-center text-xs text-chocolate-soft">
+              Upload 12–36 sequential angle frames (sorted automatically by filename) to enable interactive 360° drag spin on the storefront.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Visual Crop Region Modal */}
       <Modal

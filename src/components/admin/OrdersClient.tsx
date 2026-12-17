@@ -242,21 +242,29 @@ export function OrdersClient({ initialOrders }: { initialOrders: OrderRow[] }) {
                       : "border-chocolate/10 bg-white shadow-paw-soft hover:bg-cream"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-display text-sm font-bold text-chocolate">
                       {order.order_number}
                     </span>
-                    <Badge
-                      variant={
-                        order.status === "delivered"
-                          ? "success"
-                          : order.status === "cancelled"
-                            ? "sale"
-                            : "neutral"
-                      }
-                    >
-                      {STATUS_LABELS[order.status]}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {order.express_requested && (
+                        <Badge variant="sale">Express</Badge>
+                      )}
+                      {(order.items ?? []).some((i) => i.purchase_type === "subscription") && (
+                        <Badge variant="bestseller">Sub</Badge>
+                      )}
+                      <Badge
+                        variant={
+                          order.status === "delivered"
+                            ? "success"
+                            : order.status === "cancelled"
+                              ? "sale"
+                              : "neutral"
+                        }
+                      >
+                        {STATUS_LABELS[order.status]}
+                      </Badge>
+                    </div>
                   </div>
                   <p className="mt-1 text-xs font-semibold text-chocolate">
                     {order.customer_name} · {order.phone}
@@ -284,8 +292,11 @@ export function OrdersClient({ initialOrders }: { initialOrders: OrderRow[] }) {
                   <p className="text-xs font-bold uppercase tracking-wider text-blush-deep">
                     Pawvia Packing Slip & Order Detail
                   </p>
-                  <h2 className="mt-1 font-display text-2xl font-bold text-chocolate">
-                    {selectedOrder.order_number}
+                  <h2 className="mt-1 flex flex-wrap items-center gap-2 font-display text-2xl font-bold text-chocolate">
+                    <span>{selectedOrder.order_number}</span>
+                    {selectedOrder.express_requested && (
+                      <Badge variant="sale">Express Requested</Badge>
+                    )}
                   </h2>
                   <p className="text-xs text-chocolate-soft">
                     {new Date(selectedOrder.created_at).toLocaleString("en-KW")} ·{" "}
@@ -392,7 +403,14 @@ export function OrdersClient({ initialOrders }: { initialOrders: OrderRow[] }) {
                       className="flex items-center justify-between gap-3 py-3 text-sm"
                     >
                       <div>
-                        <p className="font-bold text-chocolate">{item.name_en}</p>
+                        <p className="flex flex-wrap items-center gap-1.5 font-bold text-chocolate">
+                          <span>{item.name_en}</span>
+                          {item.purchase_type === "subscription" && (
+                            <Badge variant="bestseller">
+                              Subscription{item.interval_weeks ? ` · Every ${item.interval_weeks}w` : ""}
+                            </Badge>
+                          )}
+                        </p>
                         <p className="text-xs text-chocolate-soft">
                           {item.size ?? ""} {item.color_name ? `· ${item.color_name}` : ""} ×{" "}
                           {item.quantity}

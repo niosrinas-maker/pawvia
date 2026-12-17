@@ -265,6 +265,20 @@ export type SubscriptionRow = {
   created_at: string;
 };
 
+export type AdminSubscriptionRow = SubscriptionRow & {
+  order_number: string | null;
+  customer_name: string;
+  phone: string;
+};
+
+export type AdminSubscriptionSummary = {
+  active_count: number;
+  paused_count: number;
+  cancelled_count: number;
+  upcoming_7_days_count: number;
+  subscriptions: AdminSubscriptionRow[];
+};
+
 export type ProductMediaKind =
   | "front"
   | "side"
@@ -309,6 +323,8 @@ export type OrderLineSnapshot = {
   quantity: number;
   line_total_kwd: number;
   image_url: string;
+  purchase_type?: "one_time" | "subscription";
+  interval_weeks?: number | null;
 };
 
 export type OrderRow = {
@@ -768,6 +784,10 @@ export type Database = {
       cancel_subscription: {
         Args: { p_id: string };
         Returns: boolean;
+      };
+      admin_subscription_summary: {
+        Args: Record<string, never>;
+        Returns: AdminSubscriptionSummary;
       };
     };
     Enums: {

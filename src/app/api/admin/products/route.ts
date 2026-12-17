@@ -3,13 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { productFormSchema } from "@/lib/admin/schemas";
 import { getAuthorizedAdminClient } from "@/lib/supabase/admin-api";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET() {
   const auth = await getAuthorizedAdminClient();
   if (auth.errorResponse || !auth.supabase) return auth.errorResponse!;
 
   const { data, error } = await auth.supabase
     .from("products")
-    .select("*, product_variants(*)")
+    .select("*, product_variants(*), product_media(*)")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -64,8 +66,21 @@ export async function POST(request: NextRequest) {
     animation_config: input.animation_config,
     size_chart: input.size_chart ?? null,
     tags: input.tags,
-    key_spec_en: input.key_spec_en ?? null,
-    key_spec_ar: input.key_spec_ar ?? null,
+    key_spec_en: input.key_spec_en || null,
+    key_spec_ar: input.key_spec_ar || null,
+    highlights_en: input.highlights_en,
+    highlights_ar: input.highlights_ar,
+    materials_en: input.materials_en || null,
+    materials_ar: input.materials_ar || null,
+    care_en: input.care_en || null,
+    care_ar: input.care_ar || null,
+    reward_points: input.reward_points ?? null,
+    express_eligible: input.express_eligible,
+    is_subscribable: input.is_subscribable,
+    subscription_discount_percent:
+      input.subscription_discount_percent !== undefined && input.subscription_discount_percent !== null
+        ? Number(input.subscription_discount_percent.toFixed(1))
+        : null,
     bundle_with: input.bundle_with,
     bundle_discount_percent: input.bundle_discount_percent,
     bundle_spotlight: input.bundle_spotlight,
@@ -77,6 +92,41 @@ export async function POST(request: NextRequest) {
 
   if (prodError) {
     return NextResponse.json({ error: prodError.message }, { status: 400 });
+  }
+
+  // Sync product_media cleanly first so variants can reference persisted image_media_id UUIDs
+  const mediaIdMap = new Map<string, string>();
+  const resolvedMediaRows = (input.product_media ?? []).map((m, idx) => {
+    const existingUuid = m.id && UUID_RE.test(m.id) ? m.id : crypto.randomUUID();
+    if (m.id) mediaIdMap.set(m.id, existingUuid);
+    return {
+      id: existingUuid,
+      product_id: input.id,
+      kind: m.kind,
+      url: m.url,
+      alt_en: m.alt_en,
+      alt_ar: m.alt_ar,
+      color_hex: m.color_hex || null,
+      variant_id: m.variant_id || null,
+      sort_order: typeof m.sort_order === "number" ? m.sort_order : idx,
+    };
+  });
+
+  const keepMediaIds = resolvedMediaRows.map((m) => m.id);
+  if (keepMediaIds.length > 0) {
+    await auth.supabase
+      .from("product_media")
+      .delete()
+      .eq("product_id", input.id)
+      .not("id", "in", `(${keepMediaIds.join(",")})`);
+    const { error: mediaErr } = await auth.supabase
+      .from("product_media")
+      .upsert(resolvedMediaRows, { onConflict: "id" });
+    if (mediaErr) {
+      return NextResponse.json({ error: mediaErr.message }, { status: 400 });
+    }
+  } else {
+    await auth.supabase.from("product_media").delete().eq("product_id", input.id);
   }
 
   // Sync variants cleanly: delete removed variants, upsert remaining
@@ -91,16 +141,34 @@ export async function POST(request: NextRequest) {
     await auth.supabase.from("product_variants").delete().eq("product_id", input.id);
   }
 
-  const variantRows = input.variants.map((v) => ({
-    ...(v.id ? { id: v.id } : {}),
-    product_id: input.id,
-    size: v.size,
-    color_name: v.color_name,
-    color_hex: v.color_hex,
-    stock_qty: v.stock_qty,
-    sku: v.sku,
-    low_stock_threshold: v.low_stock_threshold,
-  }));
+  const variantRows = input.variants.map((v) => {
+    const mappedMediaId = v.image_media_id
+      ? mediaIdMap.get(v.image_media_id) ?? (UUID_RE.test(v.image_media_id) ? v.image_media_id : null)
+      : null;
+    return {
+      ...(v.id ? { id: v.id } : {}),
+      product_id: input.id,
+      size: v.size,
+      dimension_label: v.dimension_label || null,
+      length_cm: v.length_cm ?? null,
+      width_cm: v.width_cm ?? null,
+      height_cm: v.height_cm ?? null,
+      price_kwd:
+        v.price_kwd !== undefined && v.price_kwd !== null
+          ? Number(v.price_kwd.toFixed(3))
+          : null,
+      sale_price_kwd:
+        v.sale_price_kwd !== undefined && v.sale_price_kwd !== null
+          ? Number(v.sale_price_kwd.toFixed(3))
+          : null,
+      image_media_id: mappedMediaId,
+      color_name: v.color_name,
+      color_hex: v.color_hex,
+      stock_qty: v.stock_qty,
+      sku: v.sku,
+      low_stock_threshold: v.low_stock_threshold,
+    };
+  });
 
   const { error: varError } = await auth.supabase
     .from("product_variants")

@@ -38,19 +38,19 @@ export function DeliveryPromiseBlock({
         className="space-y-2.5 rounded-[18px] border border-chocolate/10 bg-peach/55 px-4 py-3 text-xs text-chocolate text-start"
       >
         <div className="flex items-start gap-2.5 font-semibold">
-          <Truck className="mt-0.5 h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
+          <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#9F2442]" aria-hidden="true" />
           <span>{tTrust("compactEta", { cutoff: cutoffLabel, amount: freeThreshold })}</span>
         </div>
 
         <div className="flex items-start gap-2.5">
-          <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
+          <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-[#9F2442]" aria-hidden="true" />
           <span>
             {tTrust("compactReturns")}{" "}
-            <Link href="/returns" className="font-bold text-blush-deep underline-offset-2 hover:underline">
+            <Link href="/returns" className="font-bold text-[#9F2442] underline-offset-2 hover:underline">
               {tFooter("returnsLink")}
             </Link>
             {" · "}
-            <Link href="/shipping" className="font-bold text-blush-deep underline-offset-2 hover:underline">
+            <Link href="/shipping" className="font-bold text-[#9F2442] underline-offset-2 hover:underline">
               {tTrust("viewEtaTable")}
             </Link>
           </span>
@@ -79,7 +79,7 @@ export function DeliveryPromiseBlock({
         </div>
 
         <div className="inline-flex items-center gap-2 rounded-full bg-peach px-4 py-2 text-xs font-bold text-chocolate">
-          <Clock className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+          <Clock className="h-4 w-4 text-[#9F2442]" aria-hidden="true" />
           <span>{tTrust("cutoffBadge", { cutoff: cutoffLabel })}</span>
         </div>
       </div>
@@ -116,7 +116,7 @@ export function DeliveryPromiseBlock({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-[18px] bg-cream p-4">
           <p className="flex items-center gap-2 font-display text-sm font-bold text-chocolate">
-            <RotateCcw className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+            <RotateCcw className="h-4 w-4 text-[#9F2442]" aria-hidden="true" />
             <span>{tFooter("returnsLink")}</span>
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-chocolate-soft">

@@ -19,7 +19,7 @@ export async function GET(
   const { id } = await context.params;
   const { data, error } = await auth.supabase
     .from("products")
-    .select("*, product_variants(*)")
+    .select("*, product_variants(*), product_media(*)")
     .eq("id", id)
     .maybeSingle();
 
@@ -76,8 +76,21 @@ export async function PATCH(
       animation_config: src.animation_config,
       size_chart: src.size_chart ?? null,
       tags: src.tags,
+      key_spec_en: src.key_spec_en ?? null,
+      key_spec_ar: src.key_spec_ar ?? null,
+      highlights_en: src.highlights_en ?? [],
+      highlights_ar: src.highlights_ar ?? [],
+      materials_en: src.materials_en ?? null,
+      materials_ar: src.materials_ar ?? null,
+      care_en: src.care_en ?? null,
+      care_ar: src.care_ar ?? null,
+      reward_points: src.reward_points ?? null,
+      express_eligible: src.express_eligible ?? false,
+      is_subscribable: src.is_subscribable ?? false,
+      subscription_discount_percent: src.subscription_discount_percent ?? null,
       bundle_with: src.bundle_with,
       bundle_discount_percent: src.bundle_discount_percent,
+      bundle_spotlight: src.bundle_spotlight ?? false,
       is_new: src.is_new,
       is_best_seller: src.is_best_seller,
       is_featured: false,
@@ -92,6 +105,12 @@ export async function PATCH(
       const copiedVariants = src.product_variants.map((v) => ({
         product_id: newId,
         size: v.size,
+        dimension_label: v.dimension_label ?? null,
+        length_cm: v.length_cm ?? null,
+        width_cm: v.width_cm ?? null,
+        height_cm: v.height_cm ?? null,
+        price_kwd: v.price_kwd ?? null,
+        sale_price_kwd: v.sale_price_kwd ?? null,
         color_name: v.color_name,
         color_hex: v.color_hex,
         stock_qty: v.stock_qty,

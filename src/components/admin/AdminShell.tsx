@@ -7,11 +7,15 @@ import {
   BookOpen,
   ExternalLink,
   Image as ImageIcon,
+  Layers,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Package,
+  Repeat,
+  Settings,
   ShoppingBag,
+  Sparkles,
   Ticket,
   Users,
 } from "lucide-react";
@@ -28,11 +32,15 @@ const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/products", label: "Products", icon: Package, exact: false },
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag, exact: false },
+  { href: "/admin/subscriptions", label: "Subscriptions", icon: Repeat, exact: false },
+  { href: "/admin/collections", label: "Collections", icon: Layers, exact: false },
+  { href: "/admin/tips", label: "Pet Tips", icon: Sparkles, exact: false },
   { href: "/admin/customers", label: "Customers", icon: Users, exact: false },
   { href: "/admin/coupons", label: "Coupons", icon: Ticket, exact: false },
   { href: "/admin/reviews", label: "Reviews", icon: MessageSquare, exact: false },
   { href: "/admin/banners", label: "Banners", icon: ImageIcon, exact: false },
   { href: "/admin/care", label: "Care Corner", icon: BookOpen, exact: false },
+  { href: "/admin/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;
 
 export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellProps) {
@@ -145,7 +153,7 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile admin navigation"
-        className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 gap-1 border-t border-chocolate/10 bg-white/95 px-1 py-1.5 backdrop-blur-md print:hidden lg:hidden"
+        className="fixed bottom-0 inset-x-0 z-40 flex gap-1 overflow-x-auto border-t border-chocolate/10 bg-white/95 px-2 py-1.5 backdrop-blur-md no-scrollbar print:hidden lg:hidden"
       >
         {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
           const active = exact ? pathname === href : pathname.startsWith(href);
@@ -154,7 +162,7 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
                 key={href}
                 href={href}
                 className={cn(
-                  "relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold",
+                  "relative flex min-h-11 min-w-[68px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold",
                   active ? "text-blush-deep" : "text-chocolate-soft",
                 )}
             >

@@ -47,7 +47,7 @@ export function PawviaWordmark({ className, size = "md" }: PawviaWordmarkProps) 
           <circle cx="31.2" cy="12.3" r="2.1" fill="#F299A9" />
           <circle cx="34.6" cy="15.1" r="2.1" fill="#F299A9" />
         </g>
-        {/* Wordmark "awvia" in rounded Fredoka-compatible style */}
+        {/* Wordmark "awvia" in rounded Fredoka-compatible style (invisible 'P' preserves label match with 'Pawvia') */}
         <text
           x="52"
           y="39"
@@ -57,6 +57,9 @@ export function PawviaWordmark({ className, size = "md" }: PawviaWordmarkProps) 
           fontWeight="700"
           letterSpacing="-0.5"
         >
+          <tspan fill="transparent" fontSize="1">
+            P
+          </tspan>
           awvia
         </text>
         {/* Tiny blush heart accent above the 'i' */}

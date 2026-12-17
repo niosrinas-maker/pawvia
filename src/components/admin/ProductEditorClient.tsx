@@ -23,7 +23,10 @@ import type {
   ProductWithVariants,
 } from "@/types/db";
 import { AnimationStudioPanel } from "@/components/admin/AnimationStudioPanel";
-import { MultiAngleUploader } from "@/components/admin/MultiAngleUploader";
+import {
+  MultiAngleUploader,
+  type DraftProductMedia,
+} from "@/components/admin/MultiAngleUploader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -34,9 +37,16 @@ import { useToast } from "@/components/ui/Toast";
 interface VariantDraft {
   id?: string;
   size: string;
+  dimension_label?: string | null;
+  length_cm?: number | null;
+  width_cm?: number | null;
+  height_cm?: number | null;
   color_name: string;
   color_hex: string;
   stock_qty: number;
+  price_kwd?: number | null;
+  sale_price_kwd?: number | null;
+  image_media_id?: string | null;
   sku: string;
   low_stock_threshold: number;
 }
@@ -97,6 +107,36 @@ export function ProductEditorClient({
   const [isBestSeller, setIsBestSeller] = useState(initialProduct?.is_best_seller ?? false);
   const [isFeatured, setIsFeatured] = useState(initialProduct?.is_featured ?? false);
   const [isActive, setIsActive] = useState(initialProduct?.is_active ?? true);
+  const [bundleSpotlight, setBundleSpotlight] = useState(initialProduct?.bundle_spotlight ?? false);
+  const [expressEligible, setExpressEligible] = useState(initialProduct?.express_eligible ?? false);
+  const [isSubscribable, setIsSubscribable] = useState(initialProduct?.is_subscribable ?? false);
+  const [subscriptionDiscountStr, setSubscriptionDiscountStr] = useState(
+    initialProduct?.subscription_discount_percent !== null &&
+      initialProduct?.subscription_discount_percent !== undefined
+      ? String(initialProduct.subscription_discount_percent)
+      : "",
+  );
+  const [rewardPointsStr, setRewardPointsStr] = useState(
+    initialProduct?.reward_points !== null && initialProduct?.reward_points !== undefined
+      ? String(initialProduct.reward_points)
+      : "",
+  );
+  const [keySpecEn, setKeySpecEn] = useState(initialProduct?.key_spec_en ?? "");
+  const [keySpecAr, setKeySpecAr] = useState(initialProduct?.key_spec_ar ?? "");
+  const [highlightsRows, setHighlightsRows] = useState<Array<{ en: string; ar: string }>>(() => {
+    const enList = initialProduct?.highlights_en ?? [];
+    const arList = initialProduct?.highlights_ar ?? [];
+    const len = Math.max(enList.length, arList.length);
+    if (len === 0) return [];
+    return Array.from({ length: len }, (_, i) => ({
+      en: enList[i] ?? "",
+      ar: arList[i] ?? "",
+    }));
+  });
+  const [materialsEn, setMaterialsEn] = useState(initialProduct?.materials_en ?? "");
+  const [materialsAr, setMaterialsAr] = useState(initialProduct?.materials_ar ?? "");
+  const [careEn, setCareEn] = useState(initialProduct?.care_en ?? "");
+  const [careAr, setCareAr] = useState(initialProduct?.care_ar ?? "");
 
   const [priceStr, setPriceStr] = useState(
     initialProduct ? Number(initialProduct.price_kwd).toFixed(3) : "4.500",
@@ -109,6 +149,20 @@ export function ProductEditorClient({
 
   const [images, setImages] = useState<ProductImages>(
     initialProduct?.images ?? { main: "placeholder://clothing" },
+  );
+  const [productMedia, setProductMedia] = useState<DraftProductMedia[]>(() =>
+    (initialProduct?.product_media ?? [])
+      .map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        url: m.url,
+        alt_en: m.alt_en,
+        alt_ar: m.alt_ar,
+        color_hex: m.color_hex ?? null,
+        variant_id: m.variant_id ?? null,
+        sort_order: m.sort_order,
+      }))
+      .sort((a, b) => a.sort_order - b.sort_order),
   );
   const [model3dUrl, setModel3dUrl] = useState<string | null>(
     initialProduct?.model_3d_url ?? null,
@@ -127,9 +181,16 @@ export function ProductEditorClient({
       return initialProduct.product_variants.map((v) => ({
         id: v.id,
         size: v.size,
+        dimension_label: v.dimension_label ?? null,
+        length_cm: v.length_cm ?? null,
+        width_cm: v.width_cm ?? null,
+        height_cm: v.height_cm ?? null,
         color_name: v.color_name,
         color_hex: v.color_hex,
         stock_qty: v.stock_qty,
+        price_kwd: v.price_kwd ?? null,
+        sale_price_kwd: v.sale_price_kwd ?? null,
+        image_media_id: v.image_media_id ?? null,
         sku: v.sku,
         low_stock_threshold: v.low_stock_threshold,
       }));
@@ -137,9 +198,16 @@ export function ProductEditorClient({
     return [
       {
         size: "S",
+        dimension_label: null,
+        length_cm: null,
+        width_cm: null,
+        height_cm: null,
         color_name: "Blush Pink",
         color_hex: "#F299A9",
         stock_qty: 5,
+        price_kwd: null,
+        sale_price_kwd: null,
+        image_media_id: null,
         sku: `${sku}-S-PNK`,
         low_stock_threshold: 3,
       },
@@ -206,12 +274,32 @@ export function ProductEditorClient({
         .filter(Boolean),
       bundle_with: bundleWith,
       bundle_discount_percent: bundleDiscount,
+      bundle_spotlight: bundleSpotlight,
+      key_spec_en: keySpecEn.trim() || null,
+      key_spec_ar: keySpecAr.trim() || null,
+      highlights_en: highlightsRows.map((r) => r.en.trim()).filter(Boolean),
+      highlights_ar: highlightsRows.map((r) => r.ar.trim()).filter(Boolean),
+      materials_en: materialsEn.trim() || null,
+      materials_ar: materialsAr.trim() || null,
+      care_en: careEn.trim() || null,
+      care_ar: careAr.trim() || null,
+      express_eligible: expressEligible,
+      is_subscribable: isSubscribable,
+      subscription_discount_percent: subscriptionDiscountStr.trim()
+        ? Number.parseFloat(subscriptionDiscountStr)
+        : null,
+      reward_points: rewardPointsStr.trim() ? Number.parseInt(rewardPointsStr, 10) : null,
       is_new: isNew,
       is_best_seller: isBestSeller,
       is_featured: isFeatured,
       is_active: isActive,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
+      product_media: productMedia.map((m) => ({
+        ...m,
+        product_id: productId,
+        created_at: new Date().toISOString(),
+      })),
       product_variants: variants.map((v, idx) => ({
         id: v.id ?? `draft-${idx}`,
         product_id: productId,
@@ -237,10 +325,23 @@ export function ProductEditorClient({
       tagsText,
       bundleWith,
       bundleDiscount,
+      bundleSpotlight,
+      keySpecEn,
+      keySpecAr,
+      highlightsRows,
+      materialsEn,
+      materialsAr,
+      careEn,
+      careAr,
+      expressEligible,
+      isSubscribable,
+      subscriptionDiscountStr,
+      rewardPointsStr,
       isNew,
       isBestSeller,
       isFeatured,
       isActive,
+      productMedia,
       variants,
     ],
   );
@@ -264,9 +365,16 @@ export function ProductEditorClient({
       if (!exists) {
         next.push({
           size,
+          dimension_label: null,
+          length_cm: null,
+          width_cm: null,
+          height_cm: null,
           color_name: matrixColorName.trim() || "Default",
           color_hex: matrixColorHex,
           stock_qty: Math.max(0, Number.parseInt(bulkStockStr, 10) || 5),
+          price_kwd: null,
+          sale_price_kwd: null,
+          image_media_id: null,
           sku: `${sku}-${safeOptCode}-${colorCode}`,
           low_stock_threshold: 3,
         });
@@ -330,13 +438,29 @@ export function ProductEditorClient({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean),
+      key_spec_en: keySpecEn.trim() || null,
+      key_spec_ar: keySpecAr.trim() || null,
+      highlights_en: highlightsRows.map((r) => r.en.trim()).filter(Boolean),
+      highlights_ar: highlightsRows.map((r) => r.ar.trim()).filter(Boolean),
+      materials_en: materialsEn.trim() || null,
+      materials_ar: materialsAr.trim() || null,
+      care_en: careEn.trim() || null,
+      care_ar: careAr.trim() || null,
+      reward_points: rewardPointsStr.trim() ? Number.parseInt(rewardPointsStr, 10) : null,
+      express_eligible: expressEligible,
+      is_subscribable: isSubscribable,
+      subscription_discount_percent: subscriptionDiscountStr.trim()
+        ? Number.parseFloat(subscriptionDiscountStr)
+        : null,
       bundle_with: bundleWith,
       bundle_discount_percent: bundleDiscount,
+      bundle_spotlight: bundleSpotlight,
       is_new: isNew,
       is_best_seller: isBestSeller,
       is_featured: isFeatured,
       is_active: isActive,
       variants,
+      product_media: productMedia,
     };
 
     const parsed = productFormSchema.safeParse(payload);
@@ -535,12 +659,15 @@ export function ProductEditorClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-4 pt-2">
+        <div className="flex flex-wrap gap-3 pt-2">
           {[
             { label: "Active (Visible)", value: isActive, setter: setIsActive },
             { label: "Featured on Home", value: isFeatured, setter: setIsFeatured },
             { label: "New Arrival", value: isNew, setter: setIsNew },
             { label: "Best Seller", value: isBestSeller, setter: setIsBestSeller },
+            { label: "Bundle Spotlight", value: bundleSpotlight, setter: setBundleSpotlight },
+            { label: "Express Delivery Eligible", value: expressEligible, setter: setExpressEligible },
+            { label: "Subscribable (Repeat Order)", value: isSubscribable, setter: setIsSubscribable },
           ].map((flag) => (
             <label
               key={flag.label}
@@ -558,6 +685,167 @@ export function ProductEditorClient({
               <span>{flag.label}</span>
             </label>
           ))}
+        </div>
+
+        {/* Merchandising, Highlights, Materials, Care, Subscription & Rewards */}
+        <div className="space-y-4 border-t border-chocolate/10 pt-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+            <Input
+              id="prod-key-spec-en"
+              label="Card Key Spec (EN, max 24 chars)"
+              maxLength={24}
+              placeholder="e.g. Warm acrylic knit"
+              value={keySpecEn}
+              onChange={(e) => {
+                setKeySpecEn(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <Input
+              id="prod-key-spec-ar"
+              label="Card Key Spec (AR, max 24 chars)"
+              dir="rtl"
+              maxLength={24}
+              placeholder="حياكة دافئة ناعمة"
+              value={keySpecAr}
+              onChange={(e) => {
+                setKeySpecAr(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <Input
+              id="prod-sub-discount"
+              type="number"
+              min="0"
+              max="30"
+              step="0.5"
+              label="Subscription Discount % (0–30)"
+              placeholder="Default from Settings"
+              value={subscriptionDiscountStr}
+              onChange={(e) => {
+                setSubscriptionDiscountStr(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <Input
+              id="prod-reward-points"
+              type="number"
+              min="0"
+              step="1"
+              label="Reward Points Override"
+              placeholder="Blank = auto from price"
+              value={rewardPointsStr}
+              onChange={(e) => {
+                setRewardPointsStr(e.target.value);
+                setDirty(true);
+              }}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
+                Key Highlights Repeater (PDP Storytelling Tab)
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setHighlightsRows((prev) => [...prev, { en: "", ar: "" }]);
+                  setDirty(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Add Highlight</span>
+              </Button>
+            </div>
+            {highlightsRows.map((row, idx) => (
+              <div key={idx} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  value={row.en}
+                  onChange={(e) => {
+                    const next = [...highlightsRows];
+                    next[idx] = { ...row, en: e.target.value };
+                    setHighlightsRows(next);
+                    setDirty(true);
+                  }}
+                  placeholder={`Highlight #${idx + 1} (English)`}
+                  className="flex-1 rounded-[12px] border border-chocolate/15 bg-cream px-3 py-2 text-xs text-chocolate"
+                />
+                <input
+                  type="text"
+                  dir="rtl"
+                  value={row.ar}
+                  onChange={(e) => {
+                    const next = [...highlightsRows];
+                    next[idx] = { ...row, ar: e.target.value };
+                    setHighlightsRows(next);
+                    setDirty(true);
+                  }}
+                  placeholder={`ميزة #${idx + 1} (بالعربية)`}
+                  className="flex-1 rounded-[12px] border border-chocolate/15 bg-cream px-3 py-2 text-xs text-chocolate"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove highlight ${idx + 1}`}
+                  onClick={() => {
+                    setHighlightsRows((prev) => prev.filter((_, i) => i !== idx));
+                    setDirty(true);
+                  }}
+                  className="self-end rounded-full p-2 text-danger hover:bg-danger/10 sm:self-center cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Textarea
+              id="prod-materials-en"
+              label="Materials (EN)"
+              rows={2}
+              value={materialsEn}
+              onChange={(e) => {
+                setMaterialsEn(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <Textarea
+              id="prod-materials-ar"
+              label="Materials (AR)"
+              dir="rtl"
+              rows={2}
+              value={materialsAr}
+              onChange={(e) => {
+                setMaterialsAr(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <Textarea
+              id="prod-care-en"
+              label="Care Instructions (EN)"
+              rows={2}
+              value={careEn}
+              onChange={(e) => {
+                setCareEn(e.target.value);
+                setDirty(true);
+              }}
+            />
+            <Textarea
+              id="prod-care-ar"
+              label="Care Instructions (AR)"
+              dir="rtl"
+              rows={2}
+              value={careAr}
+              onChange={(e) => {
+                setCareAr(e.target.value);
+                setDirty(true);
+              }}
+            />
+          </div>
         </div>
 
         {otherProducts.length > 0 && (
@@ -644,7 +932,7 @@ export function ProductEditorClient({
       {/* 3. Multi-Angle Photo Uploader */}
       <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
         <h2 className="font-display text-xl font-bold text-chocolate">
-          3. Multi-Angle Photo Uploader & Collage Cropper
+          3. Multi-Angle Photo Uploader, Tagged Media &amp; 360° Spin Studio
         </h2>
         <MultiAngleUploader
           productId={productId}
@@ -654,6 +942,12 @@ export function ProductEditorClient({
             setImages(next);
             setDirty(true);
           }}
+          productMedia={productMedia}
+          onProductMediaChange={(next) => {
+            setProductMedia(next);
+            setDirty(true);
+          }}
+          variants={variants}
         />
       </section>
 
@@ -759,92 +1053,234 @@ export function ProductEditorClient({
 
         {/* Variants Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-sm">
+          <table className="w-full min-w-[920px] text-start text-xs">
             <thead>
-              <tr className="border-b border-chocolate/10 text-xs uppercase text-chocolate-soft">
-                <th className="py-2 pe-3 text-start">{variantSchema.optionLabelEn}</th>
-                <th className="py-2 pe-3 text-start">Color</th>
-                <th className="py-2 pe-3 text-start">SKU</th>
-                <th className="py-2 pe-3 text-start">Stock</th>
-                <th className="py-2 pe-3 text-start">Alert ≤</th>
+              <tr className="border-b border-chocolate/10 uppercase text-chocolate-soft">
+                <th className="py-2 pe-2 text-start">{variantSchema.optionLabelEn}</th>
+                <th className="py-2 pe-2 text-start">Color</th>
+                <th className="py-2 pe-2 text-start">Dimensions (L×W×H cm / Label)</th>
+                <th className="py-2 pe-2 text-start">Price / Sale KWD</th>
+                <th className="py-2 pe-2 text-start">Linked Photo</th>
+                <th className="py-2 pe-2 text-start">SKU</th>
+                <th className="py-2 pe-2 text-start">Stock</th>
+                <th className="py-2 pe-2 text-start">Alert ≤</th>
                 <th className="py-2 text-end">Remove</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-chocolate/8">
-              {variants.map((v, idx) => (
-                <tr key={idx}>
-                  <td className="py-2.5 pe-3 font-bold">{v.size}</td>
-                  <td className="py-2.5 pe-3">
-                    <span className="inline-flex items-center gap-2">
-                      <span
-                        className="h-4 w-4 rounded-full border border-chocolate/20"
-                        style={{ backgroundColor: v.color_hex }}
+              {variants.map((v, idx) => {
+                const taggedChoices = productMedia.filter((m) => m.kind !== "spin_frame");
+                return (
+                  <tr key={idx}>
+                    <td className="py-2.5 pe-2 font-bold">
+                      <input
+                        type="text"
+                        aria-label={`Variant ${idx + 1} option`}
+                        value={v.size}
+                        onChange={(e) => {
+                          const next = [...variants];
+                          next[idx] = { ...v, size: e.target.value };
+                          setVariants(next);
+                          setDirty(true);
+                        }}
+                        className="w-20 rounded-[10px] border border-chocolate/15 px-2 py-1.5 text-xs font-bold"
                       />
-                      <span>{v.color_name}</span>
-                    </span>
-                  </td>
-                  <td className="py-2.5 pe-3">
-                    <input
-                      type="text"
-                      value={v.sku}
-                      onChange={(e) => {
-                        const next = [...variants];
-                        next[idx] = { ...v, sku: e.target.value };
-                        setVariants(next);
-                        setDirty(true);
-                      }}
-                      className="w-40 rounded-[10px] border border-chocolate/15 px-2.5 py-1.5 text-xs"
-                    />
-                  </td>
-                  <td className="py-2.5 pe-3">
-                    <input
-                      type="number"
-                      min="0"
-                      value={v.stock_qty}
-                      onChange={(e) => {
-                        const next = [...variants];
-                        next[idx] = {
-                          ...v,
-                          stock_qty: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
-                        };
-                        setVariants(next);
-                        setDirty(true);
-                      }}
-                      className="w-20 rounded-[10px] border border-chocolate/15 px-2.5 py-1.5 text-xs"
-                    />
-                  </td>
-                  <td className="py-2.5 pe-3">
-                    <input
-                      type="number"
-                      min="0"
-                      value={v.low_stock_threshold}
-                      onChange={(e) => {
-                        const next = [...variants];
-                        next[idx] = {
-                          ...v,
-                          low_stock_threshold: Math.max(
-                            0,
-                            Number.parseInt(e.target.value, 10) || 0,
-                          ),
-                        };
-                        setVariants(next);
-                        setDirty(true);
-                      }}
-                      className="w-16 rounded-[10px] border border-chocolate/15 px-2.5 py-1.5 text-xs"
-                    />
-                  </td>
-                  <td className="py-2.5 text-end">
-                    <button
-                      type="button"
-                      aria-label={`Delete variant ${v.sku}`}
-                      onClick={() => setConfirmDeleteVariantIdx(idx)}
-                      className="rounded-full p-1.5 text-danger hover:bg-danger/10 cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          aria-label={`Variant ${idx + 1} swatch hex`}
+                          value={v.color_hex}
+                          onChange={(e) => {
+                            const next = [...variants];
+                            next[idx] = { ...v, color_hex: e.target.value };
+                            setVariants(next);
+                            setDirty(true);
+                          }}
+                          className="h-7 w-7 shrink-0 cursor-pointer rounded border border-chocolate/20 p-0.5"
+                        />
+                        <input
+                          type="text"
+                          aria-label={`Variant ${idx + 1} color name`}
+                          value={v.color_name}
+                          onChange={(e) => {
+                            const next = [...variants];
+                            next[idx] = { ...v, color_name: e.target.value };
+                            setVariants(next);
+                            setDirty(true);
+                          }}
+                          className="w-24 rounded-[10px] border border-chocolate/15 px-2 py-1.5 text-xs"
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <input
+                          type="text"
+                          placeholder="Label (e.g. Medium)"
+                          aria-label={`Variant ${idx + 1} dimension label`}
+                          value={v.dimension_label ?? ""}
+                          onChange={(e) => {
+                            const next = [...variants];
+                            next[idx] = { ...v, dimension_label: e.target.value.trim() ? e.target.value : null };
+                            setVariants(next);
+                            setDirty(true);
+                          }}
+                          className="w-24 rounded-[10px] border border-chocolate/15 px-2 py-1 text-[11px]"
+                        />
+                        {(["length_cm", "width_cm", "height_cm"] as const).map((dimKey) => (
+                          <input
+                            key={dimKey}
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            placeholder={dimKey[0]?.toUpperCase()}
+                            aria-label={`Variant ${idx + 1} ${dimKey}`}
+                            value={v[dimKey] ?? ""}
+                            onChange={(e) => {
+                              const raw = e.target.value.trim();
+                              const val = raw ? Number.parseFloat(raw) : null;
+                              const next = [...variants];
+                              next[idx] = {
+                                ...v,
+                                [dimKey]: val !== null && Number.isFinite(val) && val > 0 ? val : null,
+                              };
+                              setVariants(next);
+                              setDirty(true);
+                            }}
+                            className="w-14 rounded-[10px] border border-chocolate/15 px-1.5 py-1 text-[11px]"
+                          />
+                        ))}
+                      </div>
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          placeholder="Inherit"
+                          aria-label={`Variant ${idx + 1} price override`}
+                          value={v.price_kwd ?? ""}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const val = raw ? Number.parseFloat(raw) : null;
+                            const next = [...variants];
+                            next[idx] = {
+                              ...v,
+                              price_kwd: val !== null && Number.isFinite(val) ? val : null,
+                            };
+                            setVariants(next);
+                            setDirty(true);
+                          }}
+                          className="w-18 rounded-[10px] border border-chocolate/15 px-1.5 py-1 text-[11px]"
+                        />
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          placeholder="Sale"
+                          aria-label={`Variant ${idx + 1} sale override`}
+                          value={v.sale_price_kwd ?? ""}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const val = raw ? Number.parseFloat(raw) : null;
+                            const next = [...variants];
+                            next[idx] = {
+                              ...v,
+                              sale_price_kwd: val !== null && Number.isFinite(val) ? val : null,
+                            };
+                            setVariants(next);
+                            setDirty(true);
+                          }}
+                          className="w-18 rounded-[10px] border border-chocolate/15 px-1.5 py-1 text-[11px]"
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <select
+                        aria-label={`Variant ${idx + 1} linked image`}
+                        value={v.image_media_id ?? ""}
+                        onChange={(e) => {
+                          const next = [...variants];
+                          next[idx] = { ...v, image_media_id: e.target.value || null };
+                          setVariants(next);
+                          setDirty(true);
+                        }}
+                        className="w-28 rounded-[10px] border border-chocolate/15 bg-white px-2 py-1 text-[11px]"
+                      >
+                        <option value="">Default</option>
+                        {taggedChoices.map((m, mIdx) => (
+                          <option key={m.id} value={m.id}>
+                            #{mIdx + 1} {m.kind}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <input
+                        type="text"
+                        value={v.sku}
+                        onChange={(e) => {
+                          const next = [...variants];
+                          next[idx] = { ...v, sku: e.target.value };
+                          setVariants(next);
+                          setDirty(true);
+                        }}
+                        className="w-32 rounded-[10px] border border-chocolate/15 px-2 py-1.5 text-xs"
+                      />
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <input
+                        type="number"
+                        min="0"
+                        value={v.stock_qty}
+                        onChange={(e) => {
+                          const next = [...variants];
+                          next[idx] = {
+                            ...v,
+                            stock_qty: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                          };
+                          setVariants(next);
+                          setDirty(true);
+                        }}
+                        className="w-16 rounded-[10px] border border-chocolate/15 px-2 py-1.5 text-xs"
+                      />
+                    </td>
+                    <td className="py-2.5 pe-2">
+                      <input
+                        type="number"
+                        min="0"
+                        value={v.low_stock_threshold}
+                        onChange={(e) => {
+                          const next = [...variants];
+                          next[idx] = {
+                            ...v,
+                            low_stock_threshold: Math.max(
+                              0,
+                              Number.parseInt(e.target.value, 10) || 0,
+                            ),
+                          };
+                          setVariants(next);
+                          setDirty(true);
+                        }}
+                        className="w-14 rounded-[10px] border border-chocolate/15 px-2 py-1.5 text-xs"
+                      />
+                    </td>
+                    <td className="py-2.5 text-end">
+                      <button
+                        type="button"
+                        aria-label={`Delete variant ${v.sku}`}
+                        onClick={() => setConfirmDeleteVariantIdx(idx)}
+                        className="rounded-full p-1.5 text-danger hover:bg-danger/10 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -999,6 +1435,17 @@ export function ProductEditorClient({
             )}
           </div>
         </div>
+        <Input
+          id="prod-model-3d-url"
+          label="3D Model URL (.glb / .gltf, optional)"
+          placeholder="https://.../model.glb"
+          dir="ltr"
+          value={model3dUrl ?? ""}
+          onChange={(e) => {
+            setModel3dUrl(e.target.value.trim() ? e.target.value : null);
+            setDirty(true);
+          }}
+        />
       </section>
 
       {/* 6. 3D Animation Studio */}

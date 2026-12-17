@@ -62,7 +62,15 @@ export async function POST(request: NextRequest) {
   const storagePath =
     kind === "banner-image"
       ? `banners/${timestamp}-${slot || "banner"}.webp`
-      : `products/${productId || "misc"}/${slot || "main"}-${timestamp}.webp`;
+      : kind === "collection-image"
+        ? `collections/${timestamp}-${slot || "cover"}.webp`
+        : kind === "tip-image"
+          ? `tips/${timestamp}-${slot || "tip"}.webp`
+          : kind === "product-media"
+            ? `products/${productId || "misc"}/media/${slot || "extra"}-${timestamp}.webp`
+            : kind === "spin-frame"
+              ? `products/${productId || "misc"}/spin/${slot || "frame"}-${timestamp}.webp`
+              : `products/${productId || "misc"}/${slot || "main"}-${timestamp}.webp`;
 
   const arrayBuffer = await file.arrayBuffer();
   const { error: uploadError } = await auth.supabase.storage

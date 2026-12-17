@@ -33,7 +33,7 @@ export function Price({
       data-testid="price-display"
       className={cn("inline-flex flex-wrap items-baseline gap-2", className)}
     >
-      <span className={cn(sizeClass, hasSale ? "text-blush-deep" : "text-chocolate")}>
+      <span className={cn(sizeClass, hasSale ? "text-[#9F2442]" : "text-chocolate")}>
         {formatKWD(activePrice, locale)}
       </span>
       {hasSale && (

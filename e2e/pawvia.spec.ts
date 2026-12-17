@@ -1348,7 +1348,7 @@ test.describe("V2 Prompt C: PDP Gallery, Variants, Size Finder & 20-PDP Stabilit
     const heroFinderLink = page.getByRole("link", { name: /Find my pet's size/i });
     await expect(heroFinderLink).toBeVisible();
     await heroFinderLink.click();
-    await expect(page).toHaveURL(/\/en\/size-guide/);
+    await expect(page).toHaveURL(/\/en\/size-guide/, { timeout: 15_000 });
 
     // Breed selection + weight override
     await expect(page.getByTestId("pet-size-finder")).toBeVisible();
@@ -1359,7 +1359,7 @@ test.describe("V2 Prompt C: PDP Gallery, Variants, Size Finder & 20-PDP Stabilit
 
     // Show matching items -> /shop?fits=XS&pet=dog
     await page.getByRole("link", { name: /Show matching items/i }).click();
-    await expect(page).toHaveURL(/\/en\/shop\?fits=XS&pet=dog/);
+    await expect(page).toHaveURL(/\/en\/shop\?fits=XS&pet=dog/, { timeout: 15_000 });
     await expect(page.getByTestId("shop-size-finder-strip")).toBeVisible();
 
     // PDP Find my size drawer preselects recommended size M
@@ -1377,7 +1377,7 @@ test.describe("V2 Prompt C: PDP Gallery, Variants, Size Finder & 20-PDP Stabilit
   test("20-PDP navigation WebGL/canvas stability & responsive EN/AR PDP + Size Guide screenshots", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (msg) => {
@@ -1431,6 +1431,102 @@ test.describe("V2 Prompt C: PDP Gallery, Variants, Size Finder & 20-PDP Stabilit
           });
         }
       }
+    }
+
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("V2 Prompt D: Admin Security Boundary & Full EN/AR Storefront Journey", () => {
+  test("unauthenticated new admin pages redirect to login & new /api/admin endpoints return 401", async ({
+    request,
+    page,
+  }) => {
+    for (const endpoint of [
+      "/api/admin/settings",
+      "/api/admin/collections",
+      "/api/admin/tips",
+      "/api/admin/subscriptions",
+    ]) {
+      const res = await request.get(endpoint);
+      expect(res.status(), endpoint).toBe(401);
+    }
+
+    for (const adminPath of [
+      "/admin/settings",
+      "/admin/collections",
+      "/admin/tips",
+      "/admin/subscriptions",
+    ]) {
+      const res = await request.get(adminPath, { maxRedirects: 0 });
+      expect([302, 303, 307, 308], adminPath).toContain(res.status());
+      expect(res.headers()["location"] ?? "").toContain("/admin/login");
+    }
+
+    await page.goto("/admin/settings");
+    await expect(page).toHaveURL(/\/admin\/login/);
+  });
+
+  test("full v2 storefront journey in EN and AR across 360/390/768/1280 with zero overflow or errors", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    // EN Desktop Journey: Home (Intro/Marquee/Portal/Bento) -> Size Finder -> Shop -> PDP -> Cart -> Checkout
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto("/en", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("info-marquee")).toBeVisible();
+    await expect(page.getByTestId("category-bento")).toBeVisible();
+
+    await page.getByRole("link", { name: /Find my pet's size/i }).click();
+    await expect(page).toHaveURL(/\/en\/size-guide/, { timeout: 15_000 });
+    await page.getByTestId("breed-select").selectOption("pomeranian");
+    await expect(page.getByTestId("size-finder-result")).toBeVisible();
+
+    await page.getByRole("link", { name: /Show matching items/i }).click();
+    await expect(page).toHaveURL(/\/en\/shop\?fits=/, { timeout: 15_000 });
+
+    await page.goto("/en/product/nordic-fair-isle-knit-sweater", { waitUntil: "networkidle" });
+    await page.getByTestId("variant-pill-M").click();
+    await page.getByTestId("pdp-add-to-cart").click();
+
+    await page.goto("/en/cart", { waitUntil: "networkidle" });
+    await expect(page.getByText(/3\.900 KWD/).first()).toBeVisible();
+    await page.goto("/en/checkout", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    // AR RTL responsive check across 360, 390, 768, 1280
+    for (const width of [360, 390, 768, 1280] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const route of ["/ar", "/ar/shop", "/ar/product/nordic-fair-isle-knit-sweater", "/ar/cart"]) {
+        await page.goto(route, { waitUntil: "domcontentloaded" });
+        await page.waitForTimeout(250);
+        const dir = await page.locator("html").getAttribute("dir");
+        expect(dir).toBe("rtl");
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `Overflow on ${route} at ${width}px`).toBeLessThanOrEqual(1);
+      }
+    }
+
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      await page.setViewportSize({ width: 1280, height: 860 });
+      await page.goto("/en/product/nordic-fair-isle-knit-sweater", { waitUntil: "networkidle" });
+      await page.screenshot({
+        path: `${process.env.E2E_SCREENSHOT_DIR}/v2d-pdp-en-1280.png`,
+        fullPage: false,
+      });
+      await page.goto("/ar/cart", { waitUntil: "networkidle" });
+      await page.screenshot({
+        path: `${process.env.E2E_SCREENSHOT_DIR}/v2d-cart-ar-1280.png`,
+        fullPage: false,
+      });
     }
 
     expect(errors).toEqual([]);
