@@ -1,7 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, ShieldAlert, Upload, XCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  ShieldAlert,
+  Upload,
+  X,
+  XCircle,
+} from "lucide-react";
 import { IMPORT_MAX_FILE_BYTES } from "@/lib/admin/schemas";
 import {
   buildSampleProductCsv,
@@ -13,9 +23,9 @@ import {
   type StaleConflictRow,
 } from "@/lib/product-import";
 import { formatKWD } from "@/lib/format/currency";
+import { useSafeReducedMotion } from "@/lib/motion";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 
 interface BulkImportApiResponse {
@@ -63,6 +73,7 @@ const IMPORT_MODE_OPTIONS: Array<{
 
 export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportModalProps) {
   const { toast } = useToast();
+  const reduced = useSafeReducedMotion();
   const [fileName, setFileName] = useState<string>("");
   const [csvText, setCsvText] = useState<string>("");
   const [mode, setMode] = useState<BulkImportMode>("create_drafts");
@@ -81,6 +92,20 @@ export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportM
     if (!csvText) return fileSizeErrorPreview;
     return parseProductsCsv(csvText, { mode });
   }, [csvText, mode, fileSizeErrorPreview]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
 
   const handleDownloadSample = () => {
     const csv = buildSampleProductCsv();
@@ -255,8 +280,45 @@ export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportM
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Bulk CSV Import & Safe Updates">
-      <div className="space-y-4 text-start" data-testid="bulk-csv-modal">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduced ? 0 : 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bulk CSV Import & Safe Updates"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: reduced ? 0 : 0.24, ease: "easeOut" }}
+            className="flex flex-col max-h-[90dvh] w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl text-start"
+            data-testid="bulk-csv-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Fixed Header */}
+            <div className="flex shrink-0 items-center justify-between gap-4 border-b border-chocolate/10 px-6 py-4">
+              <h2 className="font-display text-lg font-bold text-chocolate text-start">
+                Bulk CSV Import &amp; Safe Updates
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-chocolate transition-colors hover:bg-blush/50 cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 px-6 py-4">
         {/* Sample Download & UTF-8 Guidance */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-peach/55 p-3.5 text-xs text-chocolate">
           <div className="max-w-md space-y-1">
@@ -436,11 +498,17 @@ export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportM
                 data-testid="bulk-csv-diff-table"
               >
                 <table className="w-full text-start text-xs">
-                  <thead className="sticky top-0 bg-peach/70 text-[11px] uppercase text-chocolate">
+                  <thead className="sticky top-0 z-10 bg-[#FAF6F0] text-[11px] uppercase text-chocolate">
                     <tr>
-                      <th className="px-3 py-2 text-start">Slug / SKU</th>
-                      <th className="px-3 py-2 text-start">Field</th>
-                      <th className="px-3 py-2 text-start">Old → New</th>
+                      <th className="border-b border-chocolate/10 bg-[#FAF6F0] px-3 py-2 text-start">
+                        Slug / SKU
+                      </th>
+                      <th className="border-b border-chocolate/10 bg-[#FAF6F0] px-3 py-2 text-start">
+                        Field
+                      </th>
+                      <th className="border-b border-chocolate/10 bg-[#FAF6F0] px-3 py-2 text-start">
+                        Old → New
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-chocolate/8">
@@ -469,11 +537,17 @@ export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportM
             {diffRows.length === 0 && preview.groups.length > 0 && (
               <div className="max-h-48 overflow-auto rounded-[16px] border border-chocolate/10 bg-white">
                 <table className="w-full text-start text-xs">
-                  <thead className="sticky top-0 bg-peach/70 text-[11px] uppercase text-chocolate">
+                  <thead className="sticky top-0 z-10 bg-[#FAF6F0] text-[11px] uppercase text-chocolate">
                     <tr>
-                      <th className="px-3 py-2 text-start">Product / Slug</th>
-                      <th className="px-3 py-2 text-start">Price</th>
-                      <th className="px-3 py-2 text-start">Rows / Status</th>
+                      <th className="border-b border-chocolate/10 bg-[#FAF6F0] px-3 py-2 text-start">
+                        Product / Slug
+                      </th>
+                      <th className="border-b border-chocolate/10 bg-[#FAF6F0] px-3 py-2 text-start">
+                        Price
+                      </th>
+                      <th className="border-b border-chocolate/10 bg-[#FAF6F0] px-3 py-2 text-start">
+                        Rows / Status
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-chocolate/8">
@@ -597,25 +671,30 @@ export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportM
           </div>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Close
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            disabled={!canSubmit || submitting}
-            loading={submitting}
-            onClick={() => void handleSubmit()}
-            data-testid="submit-bulk-csv"
-          >
-            {mode === "create_drafts"
-              ? `Import ${validGroupsCount} Product${validGroupsCount === 1 ? "" : "s"} as Drafts`
-              : "Confirm & Apply Import"}
-          </Button>
-        </div>
-      </div>
-    </Modal>
+            </div>
+
+            {/* Fixed Footer */}
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-chocolate/10 bg-white px-6 py-4">
+              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                Close
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={!canSubmit || submitting}
+                loading={submitting}
+                onClick={() => void handleSubmit()}
+                data-testid="submit-bulk-csv"
+              >
+                {mode === "create_drafts"
+                  ? `Import ${validGroupsCount} Product${validGroupsCount === 1 ? "" : "s"} as Drafts`
+                  : "Confirm & Apply Import"}
+              </Button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

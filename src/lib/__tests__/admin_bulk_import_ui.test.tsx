@@ -248,4 +248,120 @@ describe("Admin Bulk Import & Paste JSON UI Integration", () => {
       expect(screen.getAllByText("Draft · needs photos")).toHaveLength(3);
     });
   });
+
+  it("locks body scroll while BulkCsvImportModal or PasteJsonAutoFillModal is open and uses opaque sticky diff headers", async () => {
+    const { BulkCsvImportModal } = await import("@/components/admin/BulkCsvImportModal");
+    const { PasteJsonAutoFillModal } = await import("@/components/admin/PasteJsonAutoFillModal");
+
+    document.body.style.overflow = "auto";
+
+    // 1. BulkCsvImportModal scroll lock + sticky opaque thead + flex layout
+    const bulkFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          dryRun: true,
+          created_products: 0,
+          created_variants: 0,
+          skipped_rows: [],
+          diff_rows: [
+            {
+              row: 2,
+              slug: "demo-coat",
+              sku: "DEMO-COAT-S",
+              field: "price_kwd",
+              oldValue: "4.000",
+              newValue: "4.500",
+              isRisky: false,
+            },
+          ],
+          errors: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", bulkFetch);
+
+    const { rerender, unmount } = render(
+      React.createElement(BulkCsvImportModal, {
+        open: true,
+        onClose: vi.fn(),
+        onImported: vi.fn(),
+      }),
+    );
+
+    expect(document.body.style.overflow).toBe("hidden");
+    const csvCard = screen.getByTestId("bulk-csv-modal");
+    expect(csvCard.className).toContain("flex-col");
+    expect(csvCard.className).toContain("max-h-[90dvh]");
+    expect(csvCard.className).toContain("overflow-hidden");
+
+    const csvContent =
+      "slug,name_en,name_ar,category,pet_types,price_kwd,variant_size,color_name_en,color_hex,stock_qty\n" +
+      "demo-coat,Demo Coat,معطف تجريبي,clothing,dog,4.500,S,Cream,#FAF6F0,5\n";
+    const file = new File([csvContent], "diff.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => csvContent });
+    fireEvent.change(screen.getByTestId("bulk-csv-file-input"), { target: { files: [file] } });
+
+    await waitFor(() => {
+      const diffTable = screen.getByTestId("bulk-csv-diff-table");
+      const thead = diffTable.querySelector("thead");
+      expect(thead?.className).toContain("sticky");
+      expect(thead?.className).toContain("top-0");
+      expect(thead?.className).toContain("z-10");
+      expect(thead?.className).toContain("bg-[#FAF6F0]");
+    });
+
+    rerender(
+      React.createElement(BulkCsvImportModal, {
+        open: false,
+        onClose: vi.fn(),
+        onImported: vi.fn(),
+      }),
+    );
+    await waitFor(() => {
+      expect(document.body.style.overflow).toBe("auto");
+    });
+    unmount();
+
+    // 2. PasteJsonAutoFillModal scroll lock + unmount cleanup
+    const jsonRender = render(
+      React.createElement(PasteJsonAutoFillModal, {
+        open: true,
+        onClose: vi.fn(),
+        editorMode: "create",
+        currentState: {
+          slug: "",
+          nameEn: "",
+          nameAr: "",
+          descriptionEn: "",
+          descriptionAr: "",
+          category: "clothing",
+          petTypes: ["dog"],
+          priceStr: "",
+          salePriceStr: "",
+          keySpecEn: "",
+          keySpecAr: "",
+          highlightsRows: [],
+          materialsEn: "",
+          materialsAr: "",
+          careEn: "",
+          careAr: "",
+          expressEligible: false,
+          isSubscribable: false,
+          subscriptionDiscountStr: "",
+          bundleSpotlight: false,
+          tagsText: "",
+          variants: [],
+        },
+        onApply: vi.fn(),
+      }),
+    );
+
+    expect(document.body.style.overflow).toBe("hidden");
+    const jsonCard = screen.getByTestId("paste-json-modal");
+    expect(jsonCard.className).toContain("flex-col");
+    expect(jsonCard.className).toContain("max-h-[90dvh]");
+    jsonRender.unmount();
+    expect(document.body.style.overflow).toBe("auto");
+  });
 });

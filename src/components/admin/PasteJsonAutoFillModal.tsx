@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ClipboardCheck, Copy, Sparkles, Wand2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ClipboardCheck, Copy, Sparkles, Wand2, X } from "lucide-react";
 import {
   applyAutoFillToEditorState,
   parseProductAutoFillJson,
@@ -10,8 +11,8 @@ import {
   type EditorAutoFillState,
 } from "@/lib/product-import";
 import type { ImportIssue } from "@/lib/product-import";
+import { useSafeReducedMotion } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 
 interface PasteJsonAutoFillModalProps {
@@ -30,10 +31,25 @@ export function PasteJsonAutoFillModal({
   onApply,
 }: PasteJsonAutoFillModalProps) {
   const { toast } = useToast();
+  const reduced = useSafeReducedMotion();
   const [rawText, setRawText] = useState("");
   const [overwriteExisting, setOverwriteExisting] = useState(editorMode === "create");
   const [errors, setErrors] = useState<ImportIssue[]>([]);
   const [copiedWhich, setCopiedWhich] = useState<"template" | "prompt" | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
 
   const handleCopy = async (kind: "template" | "prompt") => {
     const content =
@@ -89,8 +105,45 @@ export function PasteJsonAutoFillModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Paste JSON Auto-Fill">
-      <div className="space-y-3 text-start" data-testid="paste-json-modal">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduced ? 0 : 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Paste JSON Auto-Fill"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: reduced ? 0 : 0.24, ease: "easeOut" }}
+            className="flex flex-col max-h-[90dvh] w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl text-start"
+            data-testid="paste-json-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Fixed Header */}
+            <div className="flex shrink-0 items-center justify-between gap-4 border-b border-chocolate/10 px-6 py-4">
+              <h2 className="font-display text-lg font-bold text-chocolate text-start">
+                Paste JSON Auto-Fill
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-chocolate transition-colors hover:bg-blush/50 cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 px-6 py-4">
         <p className="text-xs leading-relaxed text-chocolate-soft">
           Paste product JSON from a supplier sheet or AI chat. Existing uploaded photos, 3D model,
           animation preset, and active status are never changed, and nothing is saved until you click{" "}
@@ -169,22 +222,27 @@ export function PasteJsonAutoFillModal({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={handleApply}
-            data-testid="apply-json-autofill"
-          >
-            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Apply to Form</span>
-          </Button>
-        </div>
-      </div>
-    </Modal>
+            </div>
+
+            {/* Fixed Footer */}
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-chocolate/10 bg-white px-6 py-4">
+              <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleApply}
+                data-testid="apply-json-autofill"
+              >
+                <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Apply to Form</span>
+              </Button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
