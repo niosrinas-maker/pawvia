@@ -8,18 +8,21 @@ export function CareCornerTeaser() {
   const articles = [
     {
       id: "measure",
+      slug: "how-to-measure-your-pet",
       title: t("careArticle1Title"),
       excerpt: t("careArticle1Excerpt"),
       time: t("careArticle1Time"),
     },
     {
       id: "winter",
+      slug: "kuwait-winter-knitwear-guide",
       title: t("careArticle2Title"),
       excerpt: t("careArticle2Excerpt"),
       time: t("careArticle2Time"),
     },
     {
       id: "wash",
+      href: "/care-corner",
       title: t("careArticle3Title"),
       excerpt: t("careArticle3Excerpt"),
       time: t("careArticle3Time"),
@@ -47,11 +50,12 @@ export function CareCornerTeaser() {
 
       <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-3">
         {articles.map((article) => (
-          <article
+          <Link
             key={article.id}
-            className="flex flex-col rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft text-start"
+            href={"href" in article && article.href ? article.href : `/care-corner/${article.slug}`}
+            className="group flex flex-col rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-paw-card text-start focus-visible:outline-2 focus-visible:outline-berry"
           >
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blush-deep">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-berry">
               <span className="inline-flex items-center gap-1.5">
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
                 <span>{t("careTitle")}</span>
@@ -62,11 +66,11 @@ export function CareCornerTeaser() {
               </span>
             </div>
 
-            <h3 className="mt-3 font-display text-lg font-bold leading-snug text-chocolate">
+            <h3 className="mt-3 font-display text-lg font-bold leading-snug text-chocolate transition-colors group-hover:text-berry">
               {article.title}
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-chocolate-soft">{article.excerpt}</p>
-          </article>
+          </Link>
         ))}
       </div>
     </section>

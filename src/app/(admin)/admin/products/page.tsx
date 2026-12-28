@@ -6,8 +6,16 @@ import { ProductsListClient } from "@/components/admin/ProductsListClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminProductsPage() {
+export default async function AdminProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await requireAdminSession();
+  const sp = await searchParams;
+  const rawFilter = Array.isArray(sp.filter) ? sp.filter[0] : sp.filter;
+  const initialStatusFilter =
+    rawFilter === "drafts" || rawFilter === "active" ? rawFilter : "all";
   const supabase = await createSessionServerClient();
 
   let products: ProductWithVariants[] = [];
@@ -27,7 +35,10 @@ export default async function AdminProductsPage() {
 
   return (
     <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
-      <ProductsListClient initialProducts={products} />
+      <ProductsListClient
+        initialProducts={products}
+        initialStatusFilter={initialStatusFilter}
+      />
     </AdminShell>
   );
 }

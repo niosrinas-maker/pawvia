@@ -79,6 +79,7 @@ export type ProductRow = {
   price_kwd: number;
   sale_price_kwd: number | null;
   sku: string;
+  photo_prefix?: string | null;
   images: ProductImages;
   model_3d_url: string | null;
   animation_config: ProductAnimationConfig;
@@ -123,6 +124,34 @@ export type ProductVariantRow = {
   price_kwd?: number | null;
   sale_price_kwd?: number | null;
   image_media_id?: string | null;
+  updated_at?: string;
+};
+
+export type ImportBatchMode =
+  | "create_drafts"
+  | "update_prices_stock"
+  | "update_drafts_full"
+  | "undo";
+
+export type ImportBatchRow = {
+  id: string;
+  admin_user_id: string | null;
+  mode: ImportBatchMode;
+  file_name: string | null;
+  file_sha256: string | null;
+  summary: Record<string, unknown>;
+  created_at: string;
+};
+
+export type ImportChangeRow = {
+  id: string;
+  batch_id: string;
+  entity: "product" | "variant";
+  entity_id: string;
+  field: string;
+  old_value: unknown;
+  new_value: unknown;
+  created_at: string;
 };
 
 export type ProductWithVariants = ProductRow & {
@@ -674,6 +703,24 @@ export type Database = {
         Update: Partial<Omit<SubscriptionRow, "id">>;
         Relationships: [];
       };
+      import_batches: {
+        Row: ImportBatchRow;
+        Insert: Omit<ImportBatchRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<ImportBatchRow, "id">>;
+        Relationships: [];
+      };
+      import_changes: {
+        Row: ImportChangeRow;
+        Insert: Omit<ImportChangeRow, "id" | "created_at"> & {
+          id?: string;
+          created_at?: string;
+        };
+        Update: Partial<Omit<ImportChangeRow, "id">>;
+        Relationships: [];
+      };
     };
     Views: {
       product_rating_summary: {
@@ -788,6 +835,45 @@ export type Database = {
       admin_subscription_summary: {
         Args: Record<string, never>;
         Returns: AdminSubscriptionSummary;
+      };
+      admin_bulk_import_products: {
+        Args: { payload: Record<string, unknown> };
+        Returns: {
+          batch_id?: string;
+          created_products: number;
+          updated_products: number;
+          created_variants: number;
+          updated_variants?: number;
+          skipped_slugs: Array<{ slug: string; reason: string }>;
+          conflicts?: Array<{
+            slug: string;
+            sku: string | null;
+            csv_updated_at: string;
+            db_updated_at: string;
+          }>;
+          results: Array<{
+            slug: string;
+            status: "created" | "updated" | "skipped" | "conflict";
+            variant_count: number;
+            reason: string | null;
+          }>;
+        };
+      };
+      admin_undo_import_batch: {
+        Args: { p_batch_id: string };
+        Returns: {
+          ok: boolean;
+          undo_batch_id: string;
+          restored_count: number;
+          deleted_drafts_count: number;
+          skipped_count: number;
+          skipped_details: Array<{
+            entity: "product" | "variant";
+            entity_id: string;
+            field: string;
+            reason: string;
+          }>;
+        };
       };
     };
     Enums: {

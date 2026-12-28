@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 import type { ImageCrop, ImageEntry } from "@/types/db";
 
+export function isPlaceholderImageEntry(entry: ImageEntry | undefined | null): boolean {
+  if (!entry) return true;
+  const url = typeof entry === "string" ? entry : entry.url;
+  return !url || url.startsWith("placeholder://");
+}
+
 export function resolveImageUrl(entry: ImageEntry | undefined | null): string {
   if (!entry) return "/demo/crops/hero-cat.webp";
   if (typeof entry === "string") return entry;

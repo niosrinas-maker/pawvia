@@ -1,14 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   CheckCircle2,
   CreditCard,
   MapPin,
   MessageCircle,
   ShieldCheck,
+  Tag,
   Truck,
+  X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -16,7 +18,12 @@ import { STORE_CONFIG, type AppLocale, type DeliveryOptionType } from "@/lib/con
 import { cn } from "@/lib/cn";
 import { formatKWD, normalizeKuwaitPhoneInput } from "@/lib/format/currency";
 import { isValidKuwaitPhone, isValidPaciNumber, KUWAIT_GOVERNORATES } from "@/lib/kuwait";
-import { calculateOrderTotals, roundKwd, validateExpressEligibility } from "@/lib/pricing";
+import {
+  calculateOrderTotals,
+  calculateSubscriptionUnitPrice,
+  roundKwd,
+  validateExpressEligibility,
+} from "@/lib/pricing";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 import { buildCartWhatsAppUrl } from "@/lib/whatsapp";
 import { useShopStore } from "@/store/shop";
@@ -69,8 +76,13 @@ export function CheckoutClient({
   const cart = useShopStore((s) => s.cart);
   const appliedCoupon = useShopStore((s) => s.appliedCoupon);
   const deliveryPreference = useShopStore((s) => s.deliveryPreference);
+  const setAppliedCoupon = useShopStore((s) => s.setAppliedCoupon);
   const clearCart = useShopStore((s) => s.clearCart);
   const applePaySupported = useCanMakeApplePay();
+
+  const [couponInput, setCouponInput] = useState(appliedCoupon?.code ?? "");
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
+  const otpCardRef = useRef<HTMLDivElement>(null);
 
   const isArabic = locale === "ar";
   const availableCredit = prefill?.availableCreditKwd ?? 0;
@@ -131,6 +143,53 @@ export function CheckoutClient({
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!otpModalOpen) return;
+    otpCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("cod-otp-code")?.focus();
+  }, [otpModalOpen]);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+
+    setValidatingCoupon(true);
+    try {
+      const subtotalAfterBundle = Math.max(
+        0,
+        pricing.subtotalKwd - pricing.bundleDiscountKwd,
+      );
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotalKwd: subtotalAfterBundle }),
+      });
+      const data = (await res.json()) as {
+        valid?: boolean;
+        error?: string;
+        coupon?: {
+          code: string;
+          type: "percent" | "fixed";
+          value: number;
+          minOrderKwd?: number;
+          stackable?: boolean;
+          maxDiscountKwd?: number | null;
+        };
+      };
+      if (!res.ok || !data.valid || !data.coupon) {
+        toast(data.error ?? tCart("couponInvalid"), "error");
+        return;
+      }
+      setAppliedCoupon(data.coupon);
+      setCouponInput(data.coupon.code);
+      toast(tCart("couponActive", { code: data.coupon.code }));
+    } catch {
+      toast(tCart("couponInvalid"), "error");
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
 
   const selectedArea =
     selectedGov.areas.find((a) => a.id === areaId) ?? selectedGov.areas[0]!;
@@ -506,19 +565,24 @@ export function CheckoutClient({
       </div>
 
       {/* Step Breadcrumb Bar */}
-      <ol className="mb-8 grid grid-cols-5 gap-2 rounded-[20px] border border-chocolate/10 bg-white p-3 text-center text-xs font-bold text-chocolate shadow-paw-soft">
+      <ol className="mb-8 flex gap-2 overflow-x-auto no-scrollbar rounded-[20px] border border-chocolate/10 bg-white p-2.5 text-center text-xs font-bold text-chocolate shadow-paw-soft sm:grid sm:grid-cols-5 sm:p-3">
         {[
-          t("stepContact"),
-          t("stepAddress"),
-          t("stepDelivery"),
-          t("stepPayment"),
-          t("stepReview"),
-        ].map((stepLabel, idx) => (
-          <li key={stepLabel} className="flex flex-col items-center gap-1">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-peach text-[11px] font-bold text-blush-deep">
-              {idx + 1}
-            </span>
-            <span className="truncate max-w-full">{stepLabel}</span>
+          { label: t("stepContact"), href: "#step-contact" },
+          { label: t("stepAddress"), href: "#step-address" },
+          { label: t("stepDelivery"), href: "#step-delivery" },
+          { label: t("stepPayment"), href: "#step-payment" },
+          { label: t("stepReview"), href: "#step-review" },
+        ].map((step, idx) => (
+          <li key={step.href} className="shrink-0 sm:shrink">
+            <a
+              href={step.href}
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-[14px] px-3 py-1.5 transition-colors hover:bg-peach/60 sm:flex-col sm:gap-1"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-peach text-[11px] font-bold text-berry">
+                {idx + 1}
+              </span>
+              <span className="whitespace-nowrap">{step.label}</span>
+            </a>
           </li>
         ))}
       </ol>
@@ -527,7 +591,10 @@ export function CheckoutClient({
         {/* Left: Steps 1-4 */}
         <div className="space-y-6 text-start lg:col-span-7">
           {/* 1. Contact */}
-          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+          <section
+            id="step-contact"
+            className="scroll-mt-24 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft"
+          >
             <h2 className="font-display text-xl font-bold text-chocolate">
               1. {t("stepContact")}
             </h2>
@@ -577,63 +644,19 @@ export function CheckoutClient({
             {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
               <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
             )}
-
-            {otpModalOpen && paymentMethod === "cod" && (
-              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
-                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
-                <p className="text-xs text-chocolate-soft">
-                  {t("codOtpBody", {
-                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
-                  })}
-                </p>
-                {otpDevHint && (
-                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
-                    {t("codOtpDevCode", { code: otpDevHint })}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-[160px] flex-1">
-                    <Input
-                      id="cod-otp-code"
-                      dir="ltr"
-                      maxLength={6}
-                      inputMode="numeric"
-                      label={t("codOtpCodeLabel")}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="md"
-                    loading={otpBusy}
-                    onClick={() => void handleVerifyCodOtp()}
-                  >
-                    {t("codOtpVerify")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={otpBusy}
-                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
-                  >
-                    {t("codOtpResend")}
-                  </Button>
-                </div>
-              </div>
-            )}
           </section>
 
           {/* 2. Kuwait Address */}
-          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+          <section
+            id="step-address"
+            className="scroll-mt-24 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-chocolate">
                 2. {t("stepAddress")}
               </h2>
               <Button variant="ghost" size="sm" onClick={handleCaptureLocation}>
-                <MapPin className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                <MapPin className="h-4 w-4 text-berry" aria-hidden="true" />
                 <span>{mapLat ? t("locationReady") : t("sharePinButton")}</span>
               </Button>
             </div>
@@ -775,7 +798,10 @@ export function CheckoutClient({
           </section>
 
           {/* 3. Delivery */}
-          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+          <section
+            id="step-delivery"
+            className="scroll-mt-24 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft"
+          >
             <h2 className="font-display text-xl font-bold text-chocolate">
               3. {t("stepDelivery")}
             </h2>
@@ -888,57 +914,13 @@ export function CheckoutClient({
             {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
               <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
             )}
-
-            {otpModalOpen && paymentMethod === "cod" && (
-              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
-                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
-                <p className="text-xs text-chocolate-soft">
-                  {t("codOtpBody", {
-                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
-                  })}
-                </p>
-                {otpDevHint && (
-                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
-                    {t("codOtpDevCode", { code: otpDevHint })}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-[160px] flex-1">
-                    <Input
-                      id="cod-otp-code"
-                      dir="ltr"
-                      maxLength={6}
-                      inputMode="numeric"
-                      label={t("codOtpCodeLabel")}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="md"
-                    loading={otpBusy}
-                    onClick={() => void handleVerifyCodOtp()}
-                  >
-                    {t("codOtpVerify")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={otpBusy}
-                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
-                  >
-                    {t("codOtpResend")}
-                  </Button>
-                </div>
-              </div>
-            )}
           </section>
 
           {/* 4. Payment */}
-          <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+          <section
+            id="step-payment"
+            className="scroll-mt-24 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft"
+          >
             <h2 className="font-display text-xl font-bold text-chocolate">
               4. {t("stepPayment")}
             </h2>
@@ -1014,7 +996,7 @@ export function CheckoutClient({
                         className="h-5 w-auto rounded-[4px]"
                       />
                     ) : (
-                      <CreditCard className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                      <CreditCard className="h-4 w-4 text-berry" aria-hidden="true" />
                     )}
                     <span>{pm.label}</span>
                   </span>
@@ -1027,7 +1009,12 @@ export function CheckoutClient({
             )}
 
             {otpModalOpen && paymentMethod === "cod" && (
-              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
+              <div
+                ref={otpCardRef}
+                role="region"
+                aria-label={t("codOtpTitle")}
+                className="space-y-3 rounded-[16px] border border-berry/30 bg-peach/45 p-4 text-start"
+              >
                 <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
                 <p className="text-xs text-chocolate-soft">
                   {t("codOtpBody", {
@@ -1076,7 +1063,7 @@ export function CheckoutClient({
         </div>
 
         {/* Right: Step 5 Review & Place Order */}
-        <aside className="lg:sticky lg:top-24 lg:col-span-5">
+        <aside id="step-review" className="scroll-mt-24 lg:sticky lg:top-24 lg:col-span-5">
           <div className="space-y-5 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-card text-start">
             <h2 className="font-display text-xl font-bold text-chocolate">
               5. {t("stepReview")}
@@ -1085,9 +1072,21 @@ export function CheckoutClient({
             <div className="max-h-64 divide-y divide-chocolate/8 overflow-y-auto">
               {cart.map((item) => {
                 const name = isArabic ? item.nameAr : item.nameEn;
+                const isSub =
+                  item.purchaseType === "subscription" &&
+                  Boolean(item.isSubscribable) &&
+                  storeSettings.subscription.enabled &&
+                  isSignedIn;
+                const subPrice = calculateSubscriptionUnitPrice(
+                  item.unitPriceKwd,
+                  item.subscriptionDiscountPercent,
+                  storeSettings.subscription.default_discount_percent,
+                );
+                const lineUnit = isSub ? subPrice.unitPriceKwd : item.unitPriceKwd;
+                const lineKey = `${item.productId}-${item.variantId ?? "base"}-${item.purchaseType ?? "one_time"}-${item.intervalWeeks ?? 0}`;
                 return (
                   <div
-                    key={`${item.productId}-${item.variantId ?? "base"}`}
+                    key={lineKey}
                     className="flex items-center justify-between gap-3 py-2.5 text-xs sm:text-sm"
                   >
                     <div className="min-w-0">
@@ -1097,11 +1096,56 @@ export function CheckoutClient({
                       </p>
                     </div>
                     <span dir="ltr" className="font-bold text-chocolate">
-                      {formatKWD(item.unitPriceKwd * item.quantity, locale)}
+                      {formatKWD(lineUnit * item.quantity, locale)}
                     </span>
                   </div>
                 );
               })}
+            </div>
+
+            {/* Inline Promo / VIP Code inside Checkout */}
+            <div className="rounded-[16px] border border-chocolate/10 bg-cream/60 p-3">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Tag
+                    className="pointer-events-none absolute top-1/2 start-3 h-3.5 w-3.5 -translate-y-1/2 text-chocolate-soft"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder={tCart("couponPlaceholder")}
+                    aria-label={tCart("couponPlaceholder")}
+                    className="w-full rounded-full border border-chocolate/15 bg-white py-2 ps-8 pe-3 text-xs font-bold uppercase text-chocolate focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={validatingCoupon}
+                  onClick={() => void handleApplyCoupon()}
+                >
+                  {tCart("applyCoupon")}
+                </Button>
+              </div>
+              {appliedCoupon && (
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs font-bold text-success">
+                  <span>{tCart("couponActive", { code: appliedCoupon.code })}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput("");
+                    }}
+                    className="inline-flex items-center gap-1 text-chocolate-soft hover:text-danger cursor-pointer"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span>{tCart("removeCoupon")}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2 border-t border-chocolate/10 pt-3 text-sm">
@@ -1110,7 +1154,7 @@ export function CheckoutClient({
                 <span dir="ltr">{formatKWD(pricing.subtotalKwd, locale)}</span>
               </div>
               {pricing.bundleDiscountKwd > 0 && (
-                <div className="flex justify-between font-semibold text-blush-deep">
+                <div className="flex justify-between font-semibold text-berry">
                   <span>{tCart("bundleSavings")}</span>
                   <span dir="ltr">-{formatKWD(pricing.bundleDiscountKwd, locale)}</span>
                 </div>
@@ -1177,7 +1221,7 @@ export function CheckoutClient({
                 <Link
                   href="/terms"
                   target="_blank"
-                  className="font-semibold text-chocolate underline hover:text-blush-deep"
+                  className="font-semibold text-chocolate underline hover:text-berry"
                 >
                   {t("termsLinkText")}
                 </Link>
@@ -1185,7 +1229,7 @@ export function CheckoutClient({
                 <Link
                   href="/returns"
                   target="_blank"
-                  className="font-semibold text-chocolate underline hover:text-blush-deep"
+                  className="font-semibold text-chocolate underline hover:text-berry"
                 >
                   {t("returnsLinkText")}
                 </Link>{" "}
@@ -1193,7 +1237,7 @@ export function CheckoutClient({
                 <Link
                   href="/privacy"
                   target="_blank"
-                  className="font-semibold text-chocolate underline hover:text-blush-deep"
+                  className="font-semibold text-chocolate underline hover:text-berry"
                 >
                   {t("privacyLinkText")}
                 </Link>

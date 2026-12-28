@@ -23,7 +23,7 @@ export function HeroSection({
         {/* Text & CTAs (First in DOM: left in LTR, right in RTL; zero initial opacity/y delay for LCP) */}
         <div className="flex flex-col items-start text-start lg:col-span-6">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-peach px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-chocolate shadow-paw-soft sm:gap-2 sm:px-4 sm:py-1.5 sm:text-sm">
-            <Sparkles className="h-3 w-3 text-blush-deep sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+            <Sparkles className="h-3 w-3 text-berry sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             <span>{t("eyebrow")}</span>
           </span>
 
@@ -55,7 +55,7 @@ export function HeroSection({
           <Link
             href="/size-guide"
             data-testid="hero-find-size-link"
-            className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline sm:text-sm"
+            className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-bold text-berry hover:underline sm:text-sm"
           >
             <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t("findPetSizeLink")}</span>

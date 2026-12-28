@@ -1,14 +1,10 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
-import { resolveImageCrop, resolveImageUrl } from "@/lib/images";
+import { isPlaceholderImageEntry, resolveImageCrop, resolveImageUrl } from "@/lib/images";
 import type { ImageEntry } from "@/types/db";
 import { cn } from "@/lib/cn";
 
-export function isPlaceholderImageEntry(entry: ImageEntry | undefined | null): boolean {
-  if (!entry) return true;
-  const url = typeof entry === "string" ? entry : entry.url;
-  return !url || url.startsWith("placeholder://");
-}
+export { isPlaceholderImageEntry };
 
 interface CroppedImageProps {
   entry: ImageEntry | undefined | null;

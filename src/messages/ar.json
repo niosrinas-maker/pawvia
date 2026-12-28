@@ -34,6 +34,9 @@
     "shopByPet": "تسوّق حسب الحيوان",
     "shopByCategory": "تسوّق حسب الفئة",
     "sizeGuide": "دليل المقاسات",
+    "careCorner": "ركن العناية",
+    "offers": "العروض",
+    "about": "عن المتجر والتوصيل",
     "styleguide": "دليل التصميم",
     "pets": {
       "dog": "الكلاب",
@@ -84,6 +87,7 @@
     "orbitCard2": "فيونكة وردية",
     "orbitCard3": "ميدالية بصمة الكف",
     "featuredChip": "حياكة نورديك · من {price}",
+    "fromPrice": "من {price}",
     "view360Chip": "عرض 360°",
     "findPetSizeLink": "اعرف مقاس أليفك"
   },
@@ -207,7 +211,8 @@
     "emptyBody": "جرّب مسح بعض الفلاتر أو تعديل كلمة البحث لعرض المزيد من المنتجات.",
     "loadMore": "تحميل المزيد من المنتجات",
     "applyFilters": "عرض {count} منتج",
-    "shopForPet": "تسوق لأليفك {name}"
+    "shopForPet": "تسوق لأليفك {name}",
+    "fitsFilterLabel": "يناسب: {value}"
   },
   "sizeGuide": {
     "pageTitle": "حاسبة المقاسات الذكية ودليل القياس",
@@ -363,10 +368,10 @@
     "paymentVisa": "فيزا",
     "paymentMastercard": "ماستركارد",
     "paymentCod": "نقداً عند الاستلام",
-    "newsletterTitle": "انضم إلى عائلة بافيا",
-    "newsletterSubtitle": "احصل على أولوية الوصول للتشكيلات الشتوية والعروض الحصرية.",
+    "newsletterTitle": "نادي بافيا VIP والخدمة السريعة",
+    "newsletterSubtitle": "استمتع بخصم 10% على طلبك الأول بكود PAWVIAVIP أو راسلنا عبر واتساب لمساعدة فورية بالمقاسات.",
     "newsletterPlaceholder": "أدخل بريدك الإلكتروني",
-    "newsletterSubmit": "اشتراك",
+    "newsletterSubmit": "اكتشف مزايا VIP",
     "newsletterSuccess": "شكراً لانضمامك إلى عائلة بافيا!",
     "whatsappCta": "تواصل عبر واتساب",
     "followUs": "تابع بافيا",
@@ -422,6 +427,7 @@
     "couponActive": "الكوبون {code} مفعّل",
     "removeCoupon": "إزالة",
     "subtotal": "المجموع الفرعي",
+    "standardOption": "عادي",
     "bundleSavings": "خصم الباقة",
     "couponSavings": "خصم الكوبون",
     "deliveryEstimate": "التوصيل في الكويت",

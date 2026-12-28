@@ -2,16 +2,22 @@ import { ShieldCheck, Banknote, RotateCcw, Truck, MessageCircle } from "lucide-r
 import { useTranslations } from "next-intl";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import type { StoreSettingsBundle } from "@/types/db";
 
 export function TrustBar({
   locale,
   livePaymentsEnabled = false,
+  storeSettings,
 }: {
   locale: AppLocale | string;
   livePaymentsEnabled?: boolean;
+  storeSettings?: StoreSettingsBundle;
 }) {
   const t = useTranslations("trustBar");
-  const freeThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
+  const freeThreshold = formatKWD(
+    storeSettings?.delivery.free_threshold_kwd ?? STORE_CONFIG.freeDeliveryThresholdKwd,
+    locale,
+  );
 
   const items = [
     livePaymentsEnabled
@@ -61,7 +67,7 @@ export function TrustBar({
               key={item.title}
               className="flex shrink-0 items-center gap-2 rounded-[14px] bg-cream/70 px-3 py-2 sm:shrink sm:gap-3.5 sm:rounded-[18px] sm:p-3.5"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-peach text-blush-deep sm:h-11 sm:w-11">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-peach text-berry sm:h-11 sm:w-11">
                 <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
               </div>
               <div className="min-w-0 text-start">

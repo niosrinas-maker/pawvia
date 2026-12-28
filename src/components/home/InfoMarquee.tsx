@@ -3,6 +3,7 @@ import { Award, Banknote, MessageCircle, Sparkles, Truck } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { STORE_CONFIG } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import type { StoreSettingsBundle } from "@/types/db";
 import { MarqueeObserver } from "@/components/home/MarqueeObserver";
 
 type MarqueeIconKey = "truck" | "sparkles" | "cod" | "whatsapp" | "rewards";
@@ -28,15 +29,25 @@ function MarqueeIcon({ icon }: { icon: MarqueeIconKey }) {
   }
 }
 
-export async function InfoMarquee({ locale }: { locale: string }) {
+export async function InfoMarquee({
+  locale,
+  storeSettings,
+}: {
+  locale: string;
+  storeSettings?: StoreSettingsBundle;
+}) {
   const t = await getTranslations({ locale, namespace: "marquee" });
-  const thresholdLabel = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
+  const thresholdLabel = formatKWD(
+    storeSettings?.delivery.free_threshold_kwd ?? STORE_CONFIG.freeDeliveryThresholdKwd,
+    locale,
+  );
+  const rewardsEnabled = storeSettings?.rewards.enabled ?? STORE_CONFIG.rewardsEnabled;
 
   const baseItems: MarqueeItem[] = [
     { id: "same-day", label: t("sameDayKuwait"), icon: "truck" },
     { id: "free-shipping", label: t("freeShipping", { amount: thresholdLabel }), icon: "sparkles" },
     { id: "cod-whatsapp", label: t("codAndWhatsapp"), icon: "cod" },
-    ...(STORE_CONFIG.rewardsEnabled
+    ...(rewardsEnabled
       ? [{ id: "rewards", label: t("pawviaRewards"), icon: "rewards" as const }]
       : []),
   ];

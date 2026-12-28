@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import type { StoreSettingsBundle } from "@/types/db";
 import { PaymentMethodLogos } from "@/components/ui/PaymentMethodLogos";
 
 function formatCutoffTime(hour24: number, isArabic: boolean): string {
@@ -16,20 +17,34 @@ export function DeliveryPromiseBlock({
   variant = "compact",
   livePaymentsEnabled = false,
   showPayments = true,
+  storeSettings,
 }: {
   locale: AppLocale | string;
   variant?: "compact" | "full";
   livePaymentsEnabled?: boolean;
   showPayments?: boolean;
+  storeSettings?: StoreSettingsBundle;
 }) {
   const tTrust = useTranslations("trustContent");
   const tFooter = useTranslations("footer");
   const isArabic = locale === "ar";
 
-  const freeThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
-  const standardFee = formatKWD(STORE_CONFIG.standardDeliveryFeeKwd, locale);
-  const expressFee = formatKWD(STORE_CONFIG.expressDeliveryFeeKwd, locale);
-  const cutoffLabel = formatCutoffTime(STORE_CONFIG.expressCutoffHourKuwait, isArabic);
+  const freeThreshold = formatKWD(
+    storeSettings?.delivery.free_threshold_kwd ?? STORE_CONFIG.freeDeliveryThresholdKwd,
+    locale,
+  );
+  const standardFee = formatKWD(
+    storeSettings?.delivery.standard_fee_kwd ?? STORE_CONFIG.standardDeliveryFeeKwd,
+    locale,
+  );
+  const expressFee = formatKWD(
+    storeSettings?.express.fee_kwd ?? STORE_CONFIG.expressDeliveryFeeKwd,
+    locale,
+  );
+  const rawHour = Number((storeSettings?.express.cutoff_time ?? "").split(":")[0]);
+  const cutoffHour =
+    Number.isFinite(rawHour) && rawHour > 0 ? rawHour : STORE_CONFIG.expressCutoffHourKuwait;
+  const cutoffLabel = formatCutoffTime(cutoffHour, isArabic);
 
   if (variant === "compact") {
     return (
@@ -121,7 +136,7 @@ export function DeliveryPromiseBlock({
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-chocolate-soft">
             {tTrust("returnsHighlight")}{" "}
-            <Link href="/returns" className="font-bold text-blush-deep hover:underline">
+            <Link href="/returns" className="font-bold text-berry hover:underline">
               {tTrust("readPolicy")}
             </Link>
           </p>

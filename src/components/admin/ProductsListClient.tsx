@@ -3,9 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Edit, Plus, Search, Trash2 } from "lucide-react";
+import { Copy, Download, Edit, FileSpreadsheet, History, ImagePlus, Plus, Search, Trash2 } from "lucide-react";
 import { formatKWD } from "@/lib/format/currency";
 import type { ProductCategory, ProductWithVariants } from "@/types/db";
+import { BulkCsvImportModal } from "@/components/admin/BulkCsvImportModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
@@ -13,19 +14,33 @@ import { Modal } from "@/components/ui/Overlay";
 import { ProductPlaceholder } from "@/components/ui/ProductPlaceholder";
 import { useToast } from "@/components/ui/Toast";
 
+export type ProductsStatusFilter = "all" | "drafts" | "active";
+
 export function ProductsListClient({
   initialProducts,
+  initialStatusFilter = "all",
 }: {
   initialProducts: ProductWithVariants[];
+  initialStatusFilter?: ProductsStatusFilter;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [products, setProducts] = useState(initialProducts);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<ProductsStatusFilter>(initialStatusFilter);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductWithVariants | null>(null);
 
+  const draftCount = products.filter((p) => !p.is_active).length;
+
   const filtered = products.filter((p) => {
+    if (statusFilter === "drafts" && p.is_active) {
+      return false;
+    }
+    if (statusFilter === "active" && !p.is_active) {
+      return false;
+    }
     if (categoryFilter !== "all" && p.category !== (categoryFilter as ProductCategory)) {
       return false;
     }
@@ -37,6 +52,19 @@ export function ProductsListClient({
       p.sku.toLowerCase().includes(q)
     );
   });
+
+  const refreshProducts = async () => {
+    try {
+      const res = await fetch("/api/admin/products");
+      if (res.ok) {
+        const data = (await res.json()) as { products?: ProductWithVariants[] };
+        if (data.products) setProducts(data.products);
+      }
+    } catch {
+      // fallback to Next router refresh
+    }
+    router.refresh();
+  };
 
   const handleToggleActive = async (product: ProductWithVariants) => {
     const nextActive = !product.is_active;
@@ -106,44 +134,125 @@ export function ProductsListClient({
             Manage catalog items, stock variants, multi-angle crops, and 3D presets.
           </p>
         </div>
-        <Link
-          href="/admin/products/new"
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-chocolate px-5 text-sm font-bold text-cream shadow-paw-soft hover:bg-[#3a1d13]"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Add Product</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href="/api/admin/products/export"
+            download
+            data-testid="export-catalog-btn"
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-chocolate/15 bg-white px-4 text-sm font-bold text-chocolate hover:bg-peach/60"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>Export Catalog</span>
+          </a>
+          <Link
+            href="/admin/products/imports"
+            data-testid="open-import-history-link"
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-chocolate/15 bg-white px-4 text-sm font-bold text-chocolate hover:bg-peach/60"
+          >
+            <History className="h-4 w-4" aria-hidden="true" />
+            <span>Import History</span>
+          </Link>
+          <Link
+            href="/admin/products/photos"
+            data-testid="open-bulk-photos-link"
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-chocolate/15 bg-white px-4 text-sm font-bold text-chocolate hover:bg-peach/60"
+          >
+            <ImagePlus className="h-4 w-4" aria-hidden="true" />
+            <span>Bulk Photo Import</span>
+          </Link>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => setBulkOpen(true)}
+            data-testid="open-bulk-csv-btn"
+          >
+            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+            <span>Bulk CSV Import</span>
+          </Button>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-chocolate px-5 text-sm font-bold text-cream shadow-paw-soft hover:bg-[#3a1d13]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Add Product</span>
+          </Link>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 rounded-[20px] border border-chocolate/10 bg-white p-4 shadow-paw-soft sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name or SKU..."
-            className="w-full rounded-full border border-chocolate/15 bg-cream py-2 ps-10 pe-4 text-sm text-chocolate focus:border-blush-deep focus:outline-none"
-          />
+      <div className="flex flex-col gap-3 rounded-[20px] border border-chocolate/10 bg-white p-4 shadow-paw-soft">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search
+              className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name or SKU..."
+              className="w-full rounded-full border border-chocolate/15 bg-cream py-2 ps-10 pe-4 text-sm text-chocolate focus:border-blush-deep focus:outline-none"
+            />
+          </div>
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="rounded-full border border-chocolate/15 bg-cream px-4 py-2 text-sm font-semibold text-chocolate"
+          >
+            <option value="all">All Categories</option>
+            <option value="clothing">Clothing</option>
+            <option value="collars_leashes">Collars & Leashes</option>
+            <option value="toys">Toys</option>
+            <option value="bowls_feeders">Bowls & Feeders</option>
+            <option value="beds_grooming">Beds & Grooming</option>
+            <option value="accessories">Accessories</option>
+          </select>
         </div>
 
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="rounded-full border border-chocolate/15 bg-cream px-4 py-2 text-sm font-semibold text-chocolate"
-        >
-          <option value="all">All Categories</option>
-          <option value="clothing">Clothing</option>
-          <option value="collars_leashes">Collars & Leashes</option>
-          <option value="toys">Toys</option>
-          <option value="bowls_feeders">Bowls & Feeders</option>
-          <option value="beds_grooming">Beds & Grooming</option>
-          <option value="accessories">Accessories</option>
-        </select>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: `All (${products.length})` },
+                { id: "drafts", label: `Drafts & Needs Photos (${draftCount})` },
+                { id: "active", label: `Active (${products.length - draftCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`products-filter-${tab.id}`}
+                onClick={() => {
+                  setStatusFilter(tab.id);
+                  const nextUrl =
+                    tab.id === "all" ? "/admin/products" : `/admin/products?filter=${tab.id}`;
+                  router.replace(nextUrl, { scroll: false });
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  statusFilter === tab.id
+                    ? "bg-chocolate text-cream"
+                    : "bg-cream text-chocolate hover:bg-peach"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {(statusFilter === "drafts" || draftCount > 0) && (
+            <Link
+              href="/admin/products/photos"
+              data-testid="drafts-attach-photos-link"
+              className="inline-flex items-center gap-1.5 rounded-full bg-peach px-3.5 py-1.5 text-xs font-bold text-chocolate hover:bg-blush/60"
+            >
+              <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Attach photos by filename</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Product Rows */}
@@ -172,9 +281,13 @@ export function ProductsListClient({
                     >
                       {p.name_en}
                     </Link>
-                    <Badge variant={p.is_active ? "success" : "neutral"}>
-                      {p.is_active ? "Active" : "Inactive"}
-                    </Badge>
+                    {p.is_active ? (
+                      <Badge variant="success">Active</Badge>
+                    ) : hasPlaceholder ? (
+                      <Badge variant="low_stock">Draft · needs photos</Badge>
+                    ) : (
+                      <Badge variant="neutral">Draft</Badge>
+                    )}
                     <Badge variant="neutral">{p.animation_config?.preset ?? "levitation"}</Badge>
                   </div>
                   <p className="mt-0.5 text-xs text-chocolate-soft">
@@ -239,6 +352,36 @@ export function ProductsListClient({
           </Button>
         </div>
       </Modal>
+
+      <BulkCsvImportModal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        onImported={(res) => {
+          void refreshProducts();
+          const importedTotal = res.created_products + (res.updated_products ?? 0);
+          const updatedVariants = res.updated_variants ?? 0;
+          if (importedTotal > 0) {
+            toast(
+              `Imported ${importedTotal} product${importedTotal === 1 ? "" : "s"} (${res.created_variants + updatedVariants} variants)${
+                res.skipped_rows.length > 0 ? ` · ${res.skipped_rows.length} skipped` : ""
+              }`,
+              "success",
+              {
+                label: "View drafts",
+                href: "/admin/products?filter=drafts",
+                onClick: () => setStatusFilter("drafts"),
+              },
+            );
+          } else if (updatedVariants > 0) {
+            toast(`Updated ${updatedVariants} variant${updatedVariants === 1 ? "" : "s"}`);
+          } else {
+            toast(
+              `No new products imported (${res.skipped_rows.length} skipped).`,
+              "warning",
+            );
+          }
+        }}
+      />
     </div>
   );
 }

@@ -1,13 +1,63 @@
 import { STORE_CONFIG, type DeliveryOptionType } from "@/lib/config";
+import type { CartItem } from "@/store/shop";
 import type {
   DeliverySettings,
   ExpressSettings,
   PaymentMethod,
   ProductRow,
   ProductVariantRow,
+  ProductWithVariants,
   RewardsSettings,
   SubscriptionSettings,
 } from "@/types/db";
+
+/**
+ * Build a complete CartItem payload from a product + chosen variant so variant price overrides,
+ * Express eligibility, subscription metadata, dimension labels, and reward overrides never drift.
+ */
+export function buildCartItemPayload(params: {
+  product: ProductWithVariants;
+  variant?: ProductVariantRow | null;
+  imageUrl?: string;
+  purchaseType?: "one_time" | "subscription";
+  intervalWeeks?: 2 | 4 | 6;
+  defaultMaxStock?: number;
+}): Omit<CartItem, "quantity"> {
+  const {
+    product,
+    variant = null,
+    imageUrl = "",
+    purchaseType = "one_time",
+    intervalWeeks,
+    defaultMaxStock = 50,
+  } = params;
+
+  const { effectivePriceKwd } = resolveVariantPrices(product, variant);
+  const subEligible =
+    purchaseType === "subscription" && Boolean(product.is_subscribable);
+
+  return {
+    productId: product.id,
+    variantId: variant?.id ?? null,
+    slug: product.slug,
+    nameEn: product.name_en,
+    nameAr: product.name_ar,
+    unitPriceKwd: effectivePriceKwd,
+    imageUrl,
+    size: variant?.size ?? null,
+    colorName: variant?.color_name ?? null,
+    maxStock: variant?.stock_qty ?? defaultMaxStock,
+    bundleWith: product.bundle_with,
+    bundleDiscountPercent: product.bundle_discount_percent,
+    purchaseType: subEligible ? "subscription" : "one_time",
+    intervalWeeks: subEligible ? (intervalWeeks ?? 4) : undefined,
+    isSubscribable: Boolean(product.is_subscribable),
+    subscriptionDiscountPercent: product.subscription_discount_percent ?? null,
+    expressEligible: Boolean(product.express_eligible),
+    rewardPointsOverride: product.reward_points ?? null,
+    dimensionLabel: variant?.dimension_label ?? null,
+  };
+}
 
 export interface PricingLineItem {
   productId: string;

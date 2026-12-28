@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import type { AppLocale } from "@/lib/config";
 import { localizeColorName } from "@/lib/format/colors";
 import { resolveImageUrl } from "@/lib/images";
+import { buildCartItemPayload } from "@/lib/pricing";
 import type { FeaturedCollectionData } from "@/lib/supabase/collections";
 import { getRenderTier } from "@/lib/three/render-tier";
 import { getCategoryVariantSchema } from "@/lib/variants";
@@ -177,7 +178,6 @@ export function PortalZoomSection({
     if (quickRequiresSize && !chosenVariant) return;
     if (chosenVariant && chosenVariant.stock_qty <= 0) return;
 
-    const unitPrice = quickProduct.sale_price_kwd ?? quickProduct.price_kwd;
     const prodName = isArabic ? quickProduct.name_ar : quickProduct.name_en;
     const rawImg =
       quickProduct.images.front && !isPlaceholderImageEntry(quickProduct.images.front)
@@ -185,20 +185,14 @@ export function PortalZoomSection({
         : quickProduct.images.main;
     const imgUrl = isPlaceholderImageEntry(rawImg) ? "" : resolveImageUrl(rawImg);
 
-    addToCart({
-      productId: quickProduct.id,
-      variantId: chosenVariant?.id ?? null,
-      slug: quickProduct.slug,
-      nameEn: quickProduct.name_en,
-      nameAr: quickProduct.name_ar,
-      unitPriceKwd: unitPrice,
-      imageUrl: imgUrl,
-      size: chosenVariant?.size ?? null,
-      colorName: chosenVariant?.color_name ?? null,
-      maxStock: chosenVariant?.stock_qty ?? 10,
-      bundleWith: quickProduct.bundle_with,
-      bundleDiscountPercent: quickProduct.bundle_discount_percent,
-    });
+    addToCart(
+      buildCartItemPayload({
+        product: quickProduct,
+        variant: chosenVariant,
+        imageUrl: imgUrl,
+        defaultMaxStock: 10,
+      }),
+    );
 
     toast(tProduct("addedToCart", { name: prodName }));
     setQuickProduct(null);
@@ -299,7 +293,7 @@ export function PortalZoomSection({
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-cream/85 text-start">
                 {t("railLabel")}
               </p>
-              <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory sm:grid sm:grid-cols-4 sm:gap-3 sm:overflow-visible sm:pb-0">
+              <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
                 {railProducts.map((product) => {
                   const prodName = isArabic ? product.name_ar : product.name_en;
                   const imgEntry =

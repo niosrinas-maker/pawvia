@@ -29,7 +29,7 @@ export function VipReferralTeaser() {
     <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="flex flex-col items-start justify-between gap-6 rounded-[28px] border border-blush/40 bg-peach p-6 shadow-paw-soft sm:flex-row sm:items-center sm:p-9">
         <div className="max-w-2xl text-start">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1 text-xs font-bold text-blush-deep shadow-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1 text-xs font-bold text-berry shadow-xs">
             <Gift className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t("vipBadge")}</span>
           </span>

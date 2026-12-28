@@ -34,6 +34,9 @@
     "shopByPet": "Shop by Pet",
     "shopByCategory": "Shop by Category",
     "sizeGuide": "Size Guide",
+    "careCorner": "Care Corner",
+    "offers": "Offers",
+    "about": "About & Delivery",
     "styleguide": "UI Styleguide",
     "pets": {
       "dog": "Dogs",
@@ -84,6 +87,7 @@
     "orbitCard2": "Blush Bow",
     "orbitCard3": "Paw Charm",
     "featuredChip": "Nordic Knit · from {price}",
+    "fromPrice": "from {price}",
     "view360Chip": "View 360°",
     "findPetSizeLink": "Find my pet's size"
   },
@@ -207,7 +211,8 @@
     "emptyBody": "Try clearing a filter or adjusting your search query to see more boutique items.",
     "loadMore": "Load More Products",
     "applyFilters": "Show {count} Products",
-    "shopForPet": "Shop for {name}"
+    "shopForPet": "Shop for {name}",
+    "fitsFilterLabel": "Fits: {value}"
   },
   "sizeGuide": {
     "pageTitle": "Smart Pet Size Calculator & Fit Guide",
@@ -363,10 +368,10 @@
     "paymentVisa": "Visa",
     "paymentMastercard": "Mastercard",
     "paymentCod": "COD",
-    "newsletterTitle": "Join the Pawvia Pack",
-    "newsletterSubtitle": "Get early access to seasonal knits, restocks, and VIP offers.",
+    "newsletterTitle": "Pawvia VIP & Concierge",
+    "newsletterSubtitle": "Enjoy 10% off your first boutique order with code PAWVIAVIP or message us on WhatsApp for sizing help.",
     "newsletterPlaceholder": "Enter your email address",
-    "newsletterSubmit": "Subscribe",
+    "newsletterSubmit": "Explore VIP Perks",
     "newsletterSuccess": "Thanks for joining the Pawvia Pack!",
     "whatsappCta": "Chat on WhatsApp",
     "followUs": "Follow Pawvia",
@@ -422,6 +427,7 @@
     "couponActive": "Coupon {code} active",
     "removeCoupon": "Remove",
     "subtotal": "Subtotal",
+    "standardOption": "Standard",
     "bundleSavings": "Bundle & Save",
     "couponSavings": "Coupon Discount",
     "deliveryEstimate": "Kuwait Delivery",

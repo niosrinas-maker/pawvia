@@ -8,6 +8,7 @@
 
   --blush: var(--rose);
   --blush-deep: #d9566e;
+  --berry-accessible: #9f2442; /* WCAG AA+ accent text (>=7:1 on cream/white) */
   --chocolate: var(--espresso);
   --chocolate-soft: #7a5547;
   --peach: #fde8e4;
@@ -37,6 +38,7 @@
   --color-gold: var(--gold);
   --color-blush: var(--blush);
   --color-blush-deep: var(--blush-deep);
+  --color-berry: var(--berry-accessible);
   --color-chocolate: var(--chocolate);
   --color-chocolate-soft: var(--chocolate-soft);
   --color-peach: var(--peach);

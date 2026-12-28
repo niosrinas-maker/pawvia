@@ -1,53 +1,68 @@
 "use client";
 
+import { useState } from "react";
 import { Plus, ShoppingBag, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import { resolveImageUrl } from "@/lib/images";
-import { calculateBundleDiscount, roundKwd } from "@/lib/pricing";
+import {
+  buildCartItemPayload,
+  calculateBundleDiscount,
+  resolveVariantPrices,
+  roundKwd,
+} from "@/lib/pricing";
 import type { BundleSpotlightPair } from "@/lib/supabase/collections";
 import { useShopStore } from "@/store/shop";
-import type { ProductWithVariants } from "@/types/db";
+import type { ProductVariantRow, ProductWithVariants } from "@/types/db";
 import { Button } from "@/components/ui/Button";
 import { CroppedImage, isPlaceholderImageEntry } from "@/components/ui/CroppedImage";
+import { Modal } from "@/components/ui/Overlay";
 import { ProductPlaceholder } from "@/components/ui/ProductPlaceholder";
 import { useToast } from "@/components/ui/Toast";
+import { resolveChosenVariant, VariantPicker } from "@/components/product/VariantPicker";
 
 interface BundleSpotlightProps {
   pairs: BundleSpotlightPair[];
   locale: AppLocale | string;
 }
 
-function getEffectiveUnitPrice(product: ProductWithVariants): number {
-  return typeof product.sale_price_kwd === "number" &&
-    product.sale_price_kwd < product.price_kwd
-    ? product.sale_price_kwd
-    : product.price_kwd;
-}
-
-function pickDefaultInStockVariant(product: ProductWithVariants) {
+function pickDefaultInStockVariant(product: ProductWithVariants): ProductVariantRow | null {
   const variants = product.product_variants ?? [];
   return variants.find((v) => v.stock_qty > 0) ?? variants[0] ?? null;
 }
 
+function doesItemNeedExplicitSelection(product: ProductWithVariants, colorHex: string): boolean {
+  const { requiresExplicitSize } = resolveChosenVariant(product, colorHex, "");
+  return requiresExplicitSize;
+}
+
 export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
   const t = useTranslations("home");
+  const tCommon = useTranslations("common");
+  const tProduct = useTranslations("product");
   const { toast } = useToast();
   const addToCart = useShopStore((s) => s.addToCart);
   const openCartDrawer = useShopStore((s) => s.openCartDrawer);
   const isArabic = locale === "ar";
+
+  const [configuringPair, setConfiguringPair] = useState<BundleSpotlightPair | null>(null);
+  const [primaryColor, setPrimaryColor] = useState("");
+  const [primarySize, setPrimarySize] = useState("");
+  const [partnerColor, setPartnerColor] = useState("");
+  const [partnerSize, setPartnerSize] = useState("");
 
   const visiblePairs = pairs.slice(0, 3);
   if (visiblePairs.length === 0) {
     return null;
   }
 
-  const handleAddBoth = (pair: BundleSpotlightPair) => {
-    const primaryVariant = pickDefaultInStockVariant(pair.product);
-    const partnerVariant = pickDefaultInStockVariant(pair.partner);
-
+  const commitBundleAdd = (
+    pair: BundleSpotlightPair,
+    primaryVariant: ProductVariantRow | null,
+    partnerVariant: ProductVariantRow | null,
+  ) => {
     const primaryImage = isPlaceholderImageEntry(pair.product.images.main)
       ? ""
       : resolveImageUrl(pair.product.images.main);
@@ -55,36 +70,23 @@ export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
       ? ""
       : resolveImageUrl(pair.partner.images.main);
 
-    addToCart({
-      productId: pair.product.id,
-      variantId: primaryVariant?.id ?? null,
-      slug: pair.product.slug,
-      nameEn: pair.product.name_en,
-      nameAr: pair.product.name_ar,
-      unitPriceKwd: getEffectiveUnitPrice(pair.product),
-      imageUrl: primaryImage,
-      size: primaryVariant?.size ?? null,
-      colorName: primaryVariant?.color_name ?? null,
-      maxStock: primaryVariant?.stock_qty ?? 50,
-      bundleWith: pair.product.bundle_with,
-      bundleDiscountPercent: pair.product.bundle_discount_percent,
-    });
+    addToCart(
+      buildCartItemPayload({
+        product: pair.product,
+        variant: primaryVariant,
+        imageUrl: primaryImage,
+      }),
+    );
 
-    addToCart({
-      productId: pair.partner.id,
-      variantId: partnerVariant?.id ?? null,
-      slug: pair.partner.slug,
-      nameEn: pair.partner.name_en,
-      nameAr: pair.partner.name_ar,
-      unitPriceKwd: getEffectiveUnitPrice(pair.partner),
-      imageUrl: partnerImage,
-      size: partnerVariant?.size ?? null,
-      colorName: partnerVariant?.color_name ?? null,
-      maxStock: partnerVariant?.stock_qty ?? 50,
-      bundleWith: pair.partner.bundle_with,
-      bundleDiscountPercent: pair.partner.bundle_discount_percent,
-    });
+    addToCart(
+      buildCartItemPayload({
+        product: pair.partner,
+        variant: partnerVariant,
+        imageUrl: partnerImage,
+      }),
+    );
 
+    setConfiguringPair(null);
     openCartDrawer();
     toast(
       t("bundleAddedBoth", {
@@ -94,6 +96,43 @@ export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
     );
   };
 
+  const handleAddBoth = (pair: BundleSpotlightPair) => {
+    const primaryDefault = pickDefaultInStockVariant(pair.product);
+    const partnerDefault = pickDefaultInStockVariant(pair.partner);
+    const pColor = primaryDefault?.color_hex ?? "";
+    const partColor = partnerDefault?.color_hex ?? "";
+
+    const primaryNeedsChoice = doesItemNeedExplicitSelection(pair.product, pColor);
+    const partnerNeedsChoice = doesItemNeedExplicitSelection(pair.partner, partColor);
+
+    if (primaryNeedsChoice || partnerNeedsChoice) {
+      setPrimaryColor(pColor);
+      setPrimarySize(primaryNeedsChoice ? "" : (primaryDefault?.size ?? ""));
+      setPartnerColor(partColor);
+      setPartnerSize(partnerNeedsChoice ? "" : (partnerDefault?.size ?? ""));
+      setConfiguringPair(pair);
+      return;
+    }
+
+    commitBundleAdd(pair, primaryDefault, partnerDefault);
+  };
+
+  const modalPrimaryResolved = configuringPair
+    ? resolveChosenVariant(configuringPair.product, primaryColor, primarySize)
+    : null;
+  const modalPartnerResolved = configuringPair
+    ? resolveChosenVariant(configuringPair.partner, partnerColor, partnerSize)
+    : null;
+  const modalMissingChoice = Boolean(
+    configuringPair &&
+      ((modalPrimaryResolved?.requiresExplicitSize && !modalPrimaryResolved.chosenVariant) ||
+        (modalPartnerResolved?.requiresExplicitSize && !modalPartnerResolved.chosenVariant)),
+  );
+  const modalOutOfStock = Boolean(
+    (modalPrimaryResolved?.chosenVariant && modalPrimaryResolved.chosenVariant.stock_qty <= 0) ||
+      (modalPartnerResolved?.chosenVariant && modalPartnerResolved.chosenVariant.stock_qty <= 0),
+  );
+
   return (
     <section
       aria-labelledby="bundle-spotlight-heading"
@@ -102,7 +141,7 @@ export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
     >
       <div className="text-start">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-peach px-3 py-1 text-xs font-bold text-espresso">
-          <Sparkles className="h-3.5 w-3.5 text-blush-deep" aria-hidden="true" />
+          <Sparkles className="h-3.5 w-3.5 text-berry" aria-hidden="true" />
           <span>{t("bundleSpotlightTitle")}</span>
         </div>
         <h2
@@ -120,8 +159,10 @@ export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
         {visiblePairs.map((pair) => {
           const primaryName = isArabic ? pair.product.name_ar : pair.product.name_en;
           const partnerName = isArabic ? pair.partner.name_ar : pair.partner.name_en;
-          const primaryPrice = getEffectiveUnitPrice(pair.product);
-          const partnerPrice = getEffectiveUnitPrice(pair.partner);
+          const primaryVariant = pickDefaultInStockVariant(pair.product);
+          const partnerVariant = pickDefaultInStockVariant(pair.partner);
+          const primaryPrice = resolveVariantPrices(pair.product, primaryVariant).effectivePriceKwd;
+          const partnerPrice = resolveVariantPrices(pair.partner, partnerVariant).effectivePriceKwd;
           const combinedPrice = roundKwd(primaryPrice + partnerPrice);
 
           const { bundleDiscountKwd } = calculateBundleDiscount([
@@ -201,7 +242,7 @@ export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
                   <Link href={`/product/${pair.product.slug}`} className="hover:underline">
                     {primaryName}
                   </Link>{" "}
-                  <span className="text-blush-deep">+</span>{" "}
+                  <span className="text-berry">+</span>{" "}
                   <Link href={`/product/${pair.partner.slug}`} className="hover:underline">
                     {partnerName}
                   </Link>
@@ -233,6 +274,78 @@ export function BundleSpotlight({ pairs, locale }: BundleSpotlightProps) {
           );
         })}
       </div>
+
+      {configuringPair && (
+        <Modal
+          open={Boolean(configuringPair)}
+          onClose={() => setConfiguringPair(null)}
+          title={t("bundleSpotlightTitle")}
+          closeLabel={tCommon("close")}
+        >
+          <div className="max-h-[75vh] space-y-5 overflow-y-auto px-0.5 text-start">
+            <div className="rounded-[18px] border border-espresso/10 bg-cream/60 p-4">
+              <p className="mb-2.5 font-display text-sm font-bold text-espresso">
+                {isArabic ? configuringPair.product.name_ar : configuringPair.product.name_en}
+              </p>
+              <VariantPicker
+                product={configuringPair.product}
+                locale={locale}
+                selectedColor={primaryColor}
+                onColorChange={(hex) => {
+                  setPrimaryColor(hex);
+                  setPrimarySize("");
+                }}
+                selectedSize={primarySize}
+                onSizeChange={setPrimarySize}
+                compact
+              />
+            </div>
+
+            {(configuringPair.partner.product_variants?.length ?? 0) > 1 && (
+              <div className="rounded-[18px] border border-espresso/10 bg-cream/60 p-4">
+                <p className="mb-2.5 font-display text-sm font-bold text-espresso">
+                  {isArabic ? configuringPair.partner.name_ar : configuringPair.partner.name_en}
+                </p>
+                <VariantPicker
+                  product={configuringPair.partner}
+                  locale={locale}
+                  selectedColor={partnerColor}
+                  onColorChange={(hex) => {
+                    setPartnerColor(hex);
+                    setPartnerSize("");
+                  }}
+                  selectedSize={partnerSize}
+                  onSizeChange={setPartnerSize}
+                  compact
+                />
+              </div>
+            )}
+
+            <Button
+              variant="primary"
+              size="md"
+              className="w-full"
+              disabled={modalMissingChoice || modalOutOfStock}
+              onClick={() =>
+                commitBundleAdd(
+                  configuringPair,
+                  modalPrimaryResolved?.chosenVariant ?? null,
+                  modalPartnerResolved?.chosenVariant ?? null,
+                )
+              }
+            >
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {modalOutOfStock
+                  ? tProduct("outOfStock")
+                  : modalMissingChoice
+                    ? tProduct("selectSizeCta")
+                    : t("bundleAddBoth")}
+              </span>
+            </Button>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

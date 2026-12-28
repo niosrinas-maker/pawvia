@@ -289,9 +289,45 @@ export function buildProductJsonLd(params: {
           offerCount: variants.length,
           availability:
             totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          ...(hasSale ? { priceValidUntil: `${priceValidUntilYear}-12-31` } : {}),
           seller: {
             "@type": "Organization",
             name: brandName,
+          },
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            shippingRate: {
+              "@type": "MonetaryAmount",
+              value: shippingRateKwd.toFixed(3),
+              currency: "KWD",
+            },
+            shippingDestination: {
+              "@type": "DefinedRegion",
+              addressCountry: "KW",
+            },
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              handlingTime: {
+                "@type": "QuantitativeValue",
+                minValue: 0,
+                maxValue: 1,
+                unitCode: "DAY",
+              },
+              transitTime: {
+                "@type": "QuantitativeValue",
+                minValue: 0,
+                maxValue: 1,
+                unitCode: "DAY",
+              },
+            },
+          },
+          hasMerchantReturnPolicy: {
+            "@type": "MerchantReturnPolicy",
+            applicableCountry: "KW",
+            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+            merchantReturnDays: 7,
+            returnMethod: "https://schema.org/ReturnByMail",
+            returnFees: "https://schema.org/ReturnShippingFees",
           },
         }
       : {

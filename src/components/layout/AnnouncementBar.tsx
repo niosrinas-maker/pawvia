@@ -7,14 +7,16 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/cn";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
-import type { BannerRow } from "@/types/db";
+import type { BannerRow, StoreSettingsBundle } from "@/types/db";
 
 export function AnnouncementBar({
   locale,
   banner,
+  storeSettings,
 }: {
   locale: AppLocale | string;
   banner?: BannerRow | null;
+  storeSettings?: StoreSettingsBundle;
 }) {
   const pathname = usePathname();
   const t = useTranslations("common");
@@ -36,7 +38,10 @@ export function AnnouncementBar({
     return null;
   }
 
-  const formattedThreshold = formatKWD(STORE_CONFIG.freeDeliveryThresholdKwd, locale);
+  const formattedThreshold = formatKWD(
+    storeSettings?.delivery.free_threshold_kwd ?? STORE_CONFIG.freeDeliveryThresholdKwd,
+    locale,
+  );
   const customText = banner
     ? locale === "ar"
       ? banner.title_ar

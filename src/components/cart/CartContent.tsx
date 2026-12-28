@@ -222,6 +222,7 @@ export function CartContent({
           locale={locale}
           variant="compact"
           livePaymentsEnabled={livePaymentsEnabled}
+          storeSettings={storeSettings}
         />
 
         {!compact && (
@@ -247,7 +248,7 @@ export function CartContent({
       {/* Free Delivery Progress Bar */}
       <div className="rounded-[20px] border border-chocolate/10 bg-peach/55 p-4">
         <div className="flex items-center gap-2.5 text-xs font-bold text-chocolate sm:text-sm">
-          <Truck className="h-4 w-4 shrink-0 text-blush-deep" aria-hidden="true" />
+          <Truck className="h-4 w-4 shrink-0 text-berry" aria-hidden="true" />
           <span>
             {pricing.qualifiesForFreeDelivery
               ? t("freeDeliveryUnlocked")
@@ -303,7 +304,7 @@ export function CartContent({
                       className="object-cover"
                     />
                   ) : (
-                    <ShoppingBag className="h-6 w-6 text-blush-deep" aria-hidden="true" />
+                    <ShoppingBag className="h-6 w-6 text-berry" aria-hidden="true" />
                   )}
                 </Link>
 
@@ -311,12 +312,12 @@ export function CartContent({
                   <Link
                     href={`/product/${item.slug}`}
                     onClick={onNavigate}
-                    className="block truncate font-display text-sm font-bold text-chocolate hover:text-blush-deep sm:text-base"
+                    className="block truncate font-display text-sm font-bold text-chocolate hover:text-berry sm:text-base"
                   >
                     {name}
                   </Link>
                   <p className="text-xs text-chocolate-soft">
-                    {[item.size, item.colorName].filter(Boolean).join(" · ") || "Standard"}
+                    {[item.size, item.colorName].filter(Boolean).join(" · ") || t("standardOption")}
                   </p>
                   <p dir="ltr" className="inline-block text-xs font-bold text-chocolate">
                     {formatKWD(lineUnit, locale)}
@@ -387,7 +388,7 @@ export function CartContent({
                   </button>
                 </div>
 
-                <span className="min-w-[80px] text-end text-sm font-bold text-chocolate">
+                <span dir="ltr" className="min-w-[80px] text-end text-sm font-bold text-chocolate">
                   {formatKWD(lineUnit * item.quantity, locale)}
                 </span>
 
@@ -438,7 +439,7 @@ export function CartContent({
               onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
               placeholder={t("couponPlaceholder")}
               aria-label={t("couponPlaceholder")}
-              className="w-full rounded-full border border-chocolate/15 bg-cream py-2.5 ps-10 pe-4 text-xs font-bold uppercase text-chocolate focus:border-blush-deep focus:outline-none sm:text-sm"
+              className="w-full rounded-full border border-chocolate/15 bg-cream py-2.5 ps-10 pe-4 text-xs font-bold uppercase text-chocolate focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30 sm:text-sm"
             />
           </div>
           <Button
@@ -484,7 +485,7 @@ export function CartContent({
           </div>
 
           {pricing.bundleDiscountKwd > 0 && (
-            <div className="flex items-center justify-between font-semibold text-blush-deep">
+            <div className="flex items-center justify-between font-semibold text-berry">
               <span className="inline-flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t("bundleSavings")}</span>
@@ -520,6 +521,7 @@ export function CartContent({
           locale={locale}
           variant="compact"
           livePaymentsEnabled={livePaymentsEnabled}
+          storeSettings={storeSettings}
         />
 
         <div className="space-y-2.5 pt-2">

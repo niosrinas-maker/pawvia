@@ -35,6 +35,7 @@ export interface CatalogQueryResult {
   totalCount: number;
   hasMore: boolean;
   availableColors: Array<{ name: string; hex: string }>;
+  maxCatalogPriceKwd?: number;
   source: "supabase" | "demo";
 }
 
@@ -157,6 +158,11 @@ export function applyCatalogFiltersInMemory(
   });
 
   const visibleAll = filterLaunchProducts(allProducts, filters.showDemo);
+  const highestPrice = visibleAll.reduce(
+    (max, item) => Math.max(max, effectivePrice(item), item.price_kwd),
+    0,
+  );
+  const maxCatalogPriceKwd = Math.max(25, Math.ceil(highestPrice / 5) * 5);
   const start = (page - 1) * limit;
   const paged = sorted.slice(start, start + limit);
 
@@ -165,6 +171,7 @@ export function applyCatalogFiltersInMemory(
     totalCount: sorted.length,
     hasMore: start + paged.length < sorted.length,
     availableColors: collectColors(visibleAll),
+    maxCatalogPriceKwd,
     source: "demo",
   };
 }

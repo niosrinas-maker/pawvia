@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import type { AppLocale } from "@/lib/config";
+import type { StoreSettingsBundle } from "@/types/db";
 import { useShopStore } from "@/store/shop";
 import { Drawer } from "@/components/ui/Overlay";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -23,9 +24,11 @@ const LazyCartContent = dynamic(
 export function CartDrawer({
   locale,
   livePaymentsEnabled = false,
+  storeSettings,
 }: {
   locale: AppLocale | string;
   livePaymentsEnabled?: boolean;
+  storeSettings?: StoreSettingsBundle;
 }) {
   const t = useTranslations("cart");
   const tCommon = useTranslations("common");
@@ -46,6 +49,7 @@ export function CartDrawer({
           locale={locale}
           compact
           livePaymentsEnabled={livePaymentsEnabled}
+          storeSettings={storeSettings}
           onNavigate={closeCartDrawer}
         />
       )}

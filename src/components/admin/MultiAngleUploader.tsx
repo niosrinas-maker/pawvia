@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { useState, type DragEvent } from "react";
-import imageCompression from "browser-image-compression";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,8 +11,10 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { generateCroppedWebpFile } from "@/lib/admin/crop-webp";
-import { validateImageUpload } from "@/lib/admin/upload-validation";
+import {
+  compressProductImageFile,
+  generateCroppedWebpFile,
+} from "@/lib/admin/image-pipeline";
 import { resolveImageCrop, resolveImageUrl } from "@/lib/images";
 import type {
   ImageCrop,
@@ -133,27 +134,21 @@ export function MultiAngleUploader({
     slotName: string,
     uploadKind: "product-image" | "product-media" | "spin-frame" = "product-image",
   ): Promise<string | null> => {
-    const rawCheck = validateImageUpload({ name: file.name, type: file.type, size: file.size }, "raw");
-    if (!rawCheck.ok) {
-      toast(rawCheck.error, "error");
-      return null;
-    }
-
     setUploadingSlot(slotName);
     setUploadProgress(15);
 
     try {
-      const compressed = await imageCompression(file, {
-        maxWidthOrHeight: 1600,
-        maxSizeMB: 1.5,
-        fileType: "image/webp",
-        initialQuality: 0.85,
-        useWebWorker: true,
+      const compressed = await compressProductImageFile(file, {
+        slotName,
         onProgress: (p) => setUploadProgress(Math.max(20, Math.min(75, Math.round(p * 0.75)))),
       });
 
-      const webpFile = new File([compressed], `${slotName}.webp`, { type: "image/webp" });
-      return await uploadCompressedWebpFile(webpFile, slotName, uploadKind);
+      if (!compressed.ok) {
+        toast(compressed.error, "error");
+        return null;
+      }
+
+      return await uploadCompressedWebpFile(compressed.file, slotName, uploadKind);
     } catch {
       toast("Failed to compress or upload image.", "error");
       return null;

@@ -13,6 +13,7 @@ import { isLivePaymentConfigured } from "@/lib/payments";
 import { getSiteUrl } from "@/lib/seo";
 import { getActiveBanner } from "@/lib/supabase/banners";
 import { getActiveCatalogCounts } from "@/lib/supabase/counts";
+import { getStoreSettings } from "@/lib/supabase/settings";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { IntroCurtain, IntroHeadScript } from "@/components/layout/IntroCurtain";
 import { IntroController } from "@/components/layout/IntroController";
@@ -125,10 +126,11 @@ export default async function StoreLocaleLayout({
   }
 
   setRequestLocale(locale);
-  const [messages, announcementBanner, counts] = await Promise.all([
+  const [messages, announcementBanner, counts, storeSettings] = await Promise.all([
     getMessages(),
     getActiveBanner("announcement"),
     getActiveCatalogCounts(),
+    getStoreSettings(),
   ]);
   const isArabic = locale === "ar";
   const envCheck = validatePublicEnv();
@@ -169,7 +171,7 @@ export default async function StoreLocaleLayout({
             {isArabic ? "انتقل إلى المحتوى الرئيسي" : "Skip to main content"}
           </a>
 
-          <AnnouncementBar locale={locale} banner={announcementBanner} />
+          <AnnouncementBar locale={locale} banner={announcementBanner} storeSettings={storeSettings} />
           <Header locale={locale} counts={counts} />
 
           <div id="main-content" className="min-h-[65vh]">
@@ -180,10 +182,15 @@ export default async function StoreLocaleLayout({
             locale={locale}
             categoryCounts={counts.categories}
             livePaymentsEnabled={livePaymentsEnabled}
+            storeSettings={storeSettings}
           />
-          <CartDrawer locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
+          <CartDrawer
+            locale={locale}
+            livePaymentsEnabled={livePaymentsEnabled}
+            storeSettings={storeSettings}
+          />
           <WhatsAppFloat locale={locale} />
-          <ToastViewport />
+          <ToastViewport closeLabel={isArabic ? "إغلاق" : "Close"} />
           {process.env.NODE_ENV === "development" && <DevHealthBadge />}
           {enableVercelTelemetry && (
             <>

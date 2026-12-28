@@ -109,13 +109,15 @@ export function CatalogClient({
   const [sizeFinderOpen, setSizeFinderOpen] = useState(false);
   const [fitsFilter, setFitsFilter] = useState<string | undefined>(initialParams.fits);
 
+  const sliderMaxPrice = initialResult.maxCatalogPriceKwd ?? 25;
+
   const [category, setCategory] = useState<ProductCategory | undefined>(
     lockedCategory ?? initialParams.category,
   );
   const [pet, setPet] = useState<PetType | undefined>(lockedPet ?? initialParams.pet);
   const [size, setSize] = useState<ProductSize | undefined>(initialParams.size);
   const [color, setColor] = useState<string | undefined>(initialParams.color);
-  const [maxPrice, setMaxPrice] = useState<number>(initialParams.maxPrice ?? 15);
+  const [maxPrice, setMaxPrice] = useState<number>(initialParams.maxPrice ?? sliderMaxPrice);
   const [onlyNew, setOnlyNew] = useState<boolean>(Boolean(initialParams.onlyNew));
   const [onlyBestSeller, setOnlyBestSeller] = useState<boolean>(
     Boolean(initialParams.onlyBestSeller),
@@ -147,7 +149,7 @@ export function CatalogClient({
     if (!lockedPet && pet) queryParams.set("pet", pet);
     if (size) queryParams.set("size", size);
     if (color) queryParams.set("color", color);
-    if (maxPrice < 15) queryParams.set("maxPrice", String(maxPrice));
+    if (maxPrice < sliderMaxPrice) queryParams.set("maxPrice", String(maxPrice));
     if (onlyNew) queryParams.set("new", "1");
     if (onlyBestSeller) queryParams.set("bestseller", "1");
     if (onlySale) queryParams.set("sale", "1");
@@ -197,6 +199,7 @@ export function CatalogClient({
     size,
     color,
     maxPrice,
+    sliderMaxPrice,
     onlyNew,
     onlyBestSeller,
     onlySale,
@@ -218,7 +221,7 @@ export function CatalogClient({
     if (lockedTag) apiParams.set("tag", lockedTag);
     if (size) apiParams.set("size", size);
     if (color) apiParams.set("color", color);
-    if (maxPrice < 15) apiParams.set("maxPrice", String(maxPrice));
+    if (maxPrice < sliderMaxPrice) apiParams.set("maxPrice", String(maxPrice));
     if (onlyNew) apiParams.set("new", "1");
     if (onlyBestSeller) apiParams.set("bestseller", "1");
     if (onlySale) apiParams.set("sale", "1");
@@ -251,7 +254,7 @@ export function CatalogClient({
       if (!lockedPet) setPet(undefined);
       setSize(undefined);
       setColor(undefined);
-      setMaxPrice(15);
+      setMaxPrice(sliderMaxPrice);
       setOnlyNew(false);
       setOnlyBestSeller(false);
       setOnlySale(false);
@@ -265,7 +268,7 @@ export function CatalogClient({
     (!lockedPet && pet ? 1 : 0) +
     (size ? 1 : 0) +
     (color ? 1 : 0) +
-    (maxPrice < 15 ? 1 : 0) +
+    (maxPrice < sliderMaxPrice ? 1 : 0) +
     (onlyNew ? 1 : 0) +
     (onlyBestSeller ? 1 : 0) +
     (onlySale ? 1 : 0) +
@@ -363,7 +366,7 @@ export function CatalogClient({
           label={t("filterMaxPrice")}
           valueDisplay={formatKWD(maxPrice, locale)}
           min={1}
-          max={15}
+          max={sliderMaxPrice}
           step={0.5}
           value={maxPrice}
           onChange={(e) => {
@@ -440,7 +443,7 @@ export function CatalogClient({
           className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-chocolate/10 bg-peach/55 px-4 py-3 shadow-paw-soft"
         >
           <div className="flex items-center gap-2.5 text-start">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-blush-deep shadow-sm">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-berry shadow-sm">
               <Ruler className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -453,7 +456,7 @@ export function CatalogClient({
           <div className="flex flex-wrap items-center gap-2">
             {fitsFilter && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-chocolate/15 bg-white px-3 py-1.5 text-xs font-bold text-chocolate">
-                <span>Fits: {fitsFilter}</span>
+                <span>{t("fitsFilterLabel", { value: fitsFilter })}</span>
                 <button
                   type="button"
                   onClick={() => setFitsFilter(undefined)}
@@ -500,7 +503,7 @@ export function CatalogClient({
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchPlaceholder")}
-              className="w-full rounded-full border border-chocolate/15 bg-cream py-2.5 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-blush-deep focus:outline-none text-start"
+              className="w-full rounded-full border border-chocolate/15 bg-cream py-2.5 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30 text-start"
             />
           </div>
 

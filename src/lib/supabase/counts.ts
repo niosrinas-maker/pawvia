@@ -35,6 +35,8 @@ export function computeCountsFromProducts(products: ProductWithVariants[]): Acti
   const counts = emptyCounts();
   for (const product of products) {
     if (!product.is_active) continue;
+    const variants = product.product_variants ?? [];
+    if (variants.length > 0 && !variants.some((v) => v.stock_qty > 0)) continue;
     counts.totalActive += 1;
     counts.categories[product.category] = (counts.categories[product.category] ?? 0) + 1;
     for (const pet of product.pet_types) {
@@ -50,7 +52,7 @@ async function fetchUncachedCounts(showDemo: boolean): Promise<ActiveCatalogCoun
     try {
       const { data, error } = await supabase
         .from("products")
-        .select("id, category, pet_types, tags, images, is_active")
+        .select("id, category, pet_types, tags, images, is_active, product_variants(stock_qty)")
         .eq("is_active", true);
 
       if (!error && data && data.length > 0) {

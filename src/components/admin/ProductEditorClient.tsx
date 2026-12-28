@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Box, Check, Plus, Save, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Box, Check, Plus, Save, Trash2, Upload, Wand2 } from "lucide-react";
 import Link from "next/link";
 import {
   DEFAULT_ANIMATION_CONFIG,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/admin/schemas";
 import { validateModelUpload } from "@/lib/admin/upload-validation";
 import { formatKWD } from "@/lib/format/currency";
+import type { EditorAutoFillState } from "@/lib/product-import";
 import { getCategoryVariantSchema } from "@/lib/variants";
 import type {
   PetType,
@@ -27,6 +28,7 @@ import {
   MultiAngleUploader,
   type DraftProductMedia,
 } from "@/components/admin/MultiAngleUploader";
+import { PasteJsonAutoFillModal } from "@/components/admin/PasteJsonAutoFillModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -147,9 +149,14 @@ export function ProductEditorClient({
       : "",
   );
 
-  const [images, setImages] = useState<ProductImages>(
-    initialProduct?.images ?? { main: "placeholder://clothing" },
-  );
+  const [images, setImages] = useState<ProductImages>(() => {
+    if (initialProduct?.images?.main) return initialProduct.images;
+    return {
+      ...(initialProduct?.images ?? {}),
+      main: `placeholder://${initialProduct?.category ?? "clothing"}`,
+    };
+  });
+  const [pasteJsonOpen, setPasteJsonOpen] = useState(false);
   const [productMedia, setProductMedia] = useState<DraftProductMedia[]>(() =>
     (initialProduct?.product_media ?? [])
       .map((m) => ({
@@ -518,7 +525,17 @@ export function ProductEditorClient({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setPasteJsonOpen(true)}
+            data-testid="open-paste-json-btn"
+          >
+            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Paste JSON Auto-Fill</span>
+          </Button>
           {mode === "edit" && slug && (
             <Link
               href={`/en/product/${slug}`}
@@ -1498,6 +1515,71 @@ export function ProductEditorClient({
           </Button>
         </div>
       </Modal>
+
+      <PasteJsonAutoFillModal
+        open={pasteJsonOpen}
+        onClose={() => setPasteJsonOpen(false)}
+        editorMode={mode}
+        currentState={{
+          slug,
+          nameEn,
+          nameAr,
+          descriptionEn,
+          descriptionAr,
+          category,
+          petTypes,
+          priceStr,
+          salePriceStr,
+          keySpecEn,
+          keySpecAr,
+          highlightsRows,
+          materialsEn,
+          materialsAr,
+          careEn,
+          careAr,
+          expressEligible,
+          isSubscribable,
+          subscriptionDiscountStr,
+          bundleSpotlight,
+          tagsText,
+          variants,
+        }}
+        onApply={(nextState: EditorAutoFillState, toastSummary: string, hasWarnings: boolean) => {
+          setNameEn(nextState.nameEn);
+          setNameAr(nextState.nameAr);
+          if (nextState.slug) {
+            setSlug(nextState.slug);
+            setSlugTouched(true);
+          }
+          setDescriptionEn(nextState.descriptionEn);
+          setDescriptionAr(nextState.descriptionAr);
+          if (nextState.category !== category) {
+            setCategory(nextState.category);
+            const nextSchema = getCategoryVariantSchema(nextState.category);
+            setMatrixSizes(
+              nextSchema.presetOptions.slice(0, nextState.category === "clothing" ? 5 : 2),
+            );
+          }
+          setPetTypes(nextState.petTypes);
+          setPriceStr(nextState.priceStr);
+          setSalePriceStr(nextState.salePriceStr);
+          setKeySpecEn(nextState.keySpecEn);
+          setKeySpecAr(nextState.keySpecAr);
+          setHighlightsRows(nextState.highlightsRows);
+          setMaterialsEn(nextState.materialsEn);
+          setMaterialsAr(nextState.materialsAr);
+          setCareEn(nextState.careEn);
+          setCareAr(nextState.careAr);
+          setExpressEligible(nextState.expressEligible);
+          setIsSubscribable(nextState.isSubscribable);
+          setSubscriptionDiscountStr(nextState.subscriptionDiscountStr);
+          setBundleSpotlight(nextState.bundleSpotlight);
+          setTagsText(nextState.tagsText);
+          setVariants(nextState.variants);
+          setDirty(true);
+          toast(toastSummary, hasWarnings ? "warning" : "info");
+        }}
+      />
     </div>
   );
 }

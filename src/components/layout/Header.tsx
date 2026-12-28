@@ -150,7 +150,7 @@ export function Header({
                         onClick={() => setDesktopMenu(null)}
                         className="flex items-start gap-3 rounded-[16px] p-3 transition-colors hover:bg-peach/65"
                       >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-blush-deep">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-peach text-berry">
                           <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                         </span>
                         <div className="text-start">
@@ -214,9 +214,27 @@ export function Header({
 
           <Link
             href="/shop"
-            className="rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
+            className="rounded-full px-3.5 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
           >
             {tNav("shopAll")}
+          </Link>
+          <Link
+            href="/shop?sale=1"
+            className="rounded-full px-3.5 py-2 text-sm font-bold text-berry transition-colors hover:bg-peach/70"
+          >
+            {tNav("offers")}
+          </Link>
+          <Link
+            href="/size-guide"
+            className="rounded-full px-3.5 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
+          >
+            {tNav("sizeGuide")}
+          </Link>
+          <Link
+            href="/care-corner"
+            className="hidden xl:inline-flex rounded-full px-3.5 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
+          >
+            {tNav("careCorner")}
           </Link>
         </nav>
 
@@ -233,7 +251,7 @@ export function Header({
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label={tNav("searchAria")}
               placeholder={tCommon("searchPlaceholder")}
-              className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-blush-deep focus:outline-none text-start"
+              className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30 text-start"
             />
           </div>
         </form>
@@ -313,7 +331,7 @@ export function Header({
               }}
               aria-label={tNav("searchAria")}
               placeholder={tCommon("searchPlaceholder")}
-              className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-blush-deep focus:outline-none text-start"
+              className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30 text-start"
             />
           </div>
           <button
@@ -362,7 +380,7 @@ export function Header({
                     onClick={() => setMobileOpen(false)}
                     className="flex items-center gap-2 rounded-[14px] bg-white px-3 py-2.5 text-sm font-semibold text-chocolate shadow-paw-soft"
                   >
-                    <Icon className="h-4 w-4 text-blush-deep" aria-hidden="true" />
+                    <Icon className="h-4 w-4 text-berry" aria-hidden="true" />
                     <span>{tNav(`pets.${key}`)}</span>
                   </Link>
                 ))}
@@ -389,6 +407,39 @@ export function Header({
               </div>
             </div>
           )}
+
+          <div className="border-t border-chocolate/10 pt-4">
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/shop?sale=1"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-[14px] bg-peach/70 px-3 py-2.5 text-xs font-bold text-berry text-start"
+              >
+                {tNav("offers")}
+              </Link>
+              <Link
+                href="/size-guide"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-[14px] bg-white px-3 py-2.5 text-xs font-bold text-chocolate shadow-paw-soft text-start"
+              >
+                {tNav("sizeGuide")}
+              </Link>
+              <Link
+                href="/care-corner"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-[14px] bg-white px-3 py-2.5 text-xs font-bold text-chocolate shadow-paw-soft text-start"
+              >
+                {tNav("careCorner")}
+              </Link>
+              <Link
+                href="/about"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-[14px] bg-white px-3 py-2.5 text-xs font-bold text-chocolate shadow-paw-soft text-start"
+              >
+                {tNav("about")}
+              </Link>
+            </div>
+          </div>
         </div>
       </Drawer>
     </header>

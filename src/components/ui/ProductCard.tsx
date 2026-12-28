@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { localizeColorName } from "@/lib/format/colors";
 import { resolveImageUrl } from "@/lib/images";
 import { useSafeReducedMotion } from "@/lib/motion";
+import { buildCartItemPayload } from "@/lib/pricing";
 import { useShopStore } from "@/store/shop";
 import type { ImageEntry, ProductWithVariants } from "@/types/db";
 import { Badge } from "@/components/ui/Badge";
@@ -300,23 +301,13 @@ export function ProductCard({
   const primaryUrl = primarySlot ? primarySlot.url : "";
 
   const handleConfirmQuickAdd = () => {
-    const unitPrice =
-      hasSale && product.sale_price_kwd !== null ? product.sale_price_kwd : product.price_kwd;
-
-    addToCart({
-      productId: product.id,
-      variantId: chosenVariant?.id ?? null,
-      slug: product.slug,
-      nameEn: product.name_en,
-      nameAr: product.name_ar,
-      unitPriceKwd: unitPrice,
-      imageUrl: primaryUrl,
-      size: chosenVariant?.size ?? null,
-      colorName: chosenVariant?.color_name ?? null,
-      maxStock: chosenVariant?.stock_qty ?? 50,
-      bundleWith: product.bundle_with,
-      bundleDiscountPercent: product.bundle_discount_percent,
-    });
+    addToCart(
+      buildCartItemPayload({
+        product,
+        variant: chosenVariant,
+        imageUrl: primaryUrl,
+      }),
+    );
     setQuickAddOpen(false);
     toast(t("addedToCart", { name }));
   };
@@ -478,7 +469,7 @@ export function ProductCard({
               data-testid={`media-toggle-${product.slug}`}
               className="absolute bottom-2.5 start-2.5 z-10 hidden min-h-[44px] items-center gap-1.5 rounded-full border border-espresso/15 bg-white/95 px-3 py-1.5 text-[11px] font-bold text-espresso shadow-paw-soft backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-deep [@media(hover:none)]:inline-flex [@media(pointer:coarse)]:inline-flex cursor-pointer"
             >
-              <Eye className="h-3.5 w-3.5 text-blush-deep" aria-hidden="true" />
+              <Eye className="h-3.5 w-3.5 text-berry" aria-hidden="true" />
               <span>{mediaToggleLabel}</span>
             </button>
           )}
@@ -498,7 +489,7 @@ export function ProductCard({
 
           <Link
             href={`/product/${product.slug}`}
-            className="line-clamp-2 font-display text-base font-semibold leading-snug text-espresso transition-colors hover:text-blush-deep text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-deep"
+            className="line-clamp-2 font-display text-base font-semibold leading-snug text-espresso transition-colors hover:text-berry text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
           >
             {name}
           </Link>
@@ -510,14 +501,8 @@ export function ProductCard({
             className="w-full"
           />
 
-          {/* Reveal row: color swatches (up to 4 + +n), key-spec badge, and one-tap Quick Add */}
-          <div
-            className={cn(
-              "mt-auto space-y-2.5 pt-1.5 transition-opacity duration-200 motion-reduce:transition-none",
-              "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100",
-              quickAddOpen && "opacity-100",
-            )}
-          >
+          {/* Always-visible color swatches, key-spec badge, and one-tap Quick Add for immediate scannability */}
+          <div className="mt-auto space-y-2.5 pt-1.5">
             {(visibleSwatches.length > 0 || keySpec) && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {visibleSwatches.length > 0 && (

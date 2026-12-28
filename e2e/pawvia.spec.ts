@@ -118,9 +118,9 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await expect(page.getByRole("searchbox", { name: /Search products/i })).toBeFocused();
     await page.keyboard.press("Escape");
 
-    // Real product chip replaces "Paw Charm" and links to PDP; no Motion Tilt on non-iOS
+    // Real product chip reflects featured product title & price dynamically and links to PDP; no Motion Tilt on non-iOS
     const heroChip = page.getByTestId("hero-product-chip");
-    await expect(heroChip).toContainText(/Nordic Knit/i);
+    await expect(heroChip).toContainText(/Nordic/i);
     await expect(heroChip).toContainText(/3\.900 KWD/i);
     await expect(page.getByText(/Paw Charm/i)).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Enable Motion Tilt/i })).toHaveCount(0);
@@ -1125,10 +1125,10 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     const sectionOrder = await page.evaluate(() => {
       const selectors = [
         '[data-testid="info-marquee"]',
+        '[data-testid="trust-bar"]',
         '[data-testid="portal-zoom-section"]',
         '[data-testid="category-bento"]',
         '[data-testid="pet-tips-slider"]',
-        '[data-testid="trust-bar"]',
       ];
       return selectors.map((sel) => {
         const el = document.querySelector(sel);
@@ -1457,10 +1457,25 @@ test.describe("V2 Prompt D: Admin Security Boundary & Full EN/AR Storefront Jour
       "/admin/collections",
       "/admin/tips",
       "/admin/subscriptions",
+      "/admin/products/photos",
+      "/admin/products/imports",
     ]) {
       const res = await request.get(adminPath, { maxRedirects: 0 });
       expect([302, 303, 307, 308], adminPath).toContain(res.status());
       expect(res.headers()["location"] ?? "").toContain("/admin/login");
+    }
+
+    const exportRes = await request.get("/api/admin/products/export");
+    expect(exportRes.status()).toBe(401);
+
+    for (const postEndpoint of [
+      "/api/admin/products/bulk-import",
+      "/api/admin/products/bulk-photos",
+      "/api/admin/products/bulk-publish",
+      "/api/admin/products/imports/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/undo",
+    ]) {
+      const res = await request.post(postEndpoint, { data: {} });
+      expect(res.status(), postEndpoint).toBe(401);
     }
 
     await page.goto("/admin/settings");
@@ -1530,5 +1545,176 @@ test.describe("V2 Prompt D: Admin Security Boundary & Full EN/AR Storefront Jour
     }
 
     expect(errors).toEqual([]);
+  });
+
+  test("Admin Bulk Import API fails closed (401) & admin browser flow for Paste JSON Auto-Fill and 3-product CSV drafts", async ({
+    request,
+    page,
+  }) => {
+    const anonRes = await request.post("/api/admin/products/bulk-import", {
+      data: { csvText: "slug,name_en,name_ar,category,pet_types,price_kwd" },
+    });
+    expect(anonRes.status()).toBe(401);
+
+    const adminEmail = process.env.E2E_ADMIN_EMAIL;
+    const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+    test.skip(!adminEmail || !adminPassword, "Set E2E_ADMIN_EMAIL & E2E_ADMIN_PASSWORD for live admin UI verification.");
+
+    await page.goto("/admin/login");
+    await page.fill("#admin-email", adminEmail!);
+    await page.fill("#admin-password", adminPassword!);
+    await page.getByRole("button", { name: /Sign In to Admin/i }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // 1. Paste JSON Auto-Fill on /admin/products/new preserves image & active state
+    await page.goto("/admin/products/new");
+    await page.getByTestId("open-paste-json-btn").click();
+    await page.getByTestId("paste-json-textarea").fill(
+      JSON.stringify({
+        name_en: "E2E JSON Coat",
+        name_ar: "معطف اختبار",
+        category: "clothing",
+        pet_type: "dog",
+        price_kwd: "6,250 KWD",
+        variants: [{ size: "M", color_name_en: "Cream", color_hex: "#FAF6F0", stock_qty: 4 }],
+      }),
+    );
+    await page.getByTestId("apply-json-autofill").click();
+    await expect(page.locator("#prod-name-en")).toHaveValue("E2E JSON Coat");
+    await expect(page.locator("#prod-price")).toHaveValue("6.250");
+
+    // 2. Bulk CSV Import of 3 drafts shows Draft · needs photos badges & stays absent from storefront
+    await page.goto("/admin/products");
+    await page.getByTestId("open-bulk-csv-btn").click();
+    const runTag = Date.now();
+    const csvThree =
+      "slug,name_en,name_ar,category,pet_types,price_kwd,variant_size,color_name_en,color_hex,stock_qty\n" +
+      `e2e-csv-1-${runTag},E2E Draft One ${runTag},مسودة ١,clothing,dog,4.000,S,Black,#1B1B1B,5\n` +
+      `e2e-csv-2-${runTag},E2E Draft Two ${runTag},مسودة ٢,clothing,dog,4.000,M,Black,#1B1B1B,5\n` +
+      `e2e-csv-3-${runTag},E2E Draft Three ${runTag},مسودة ٣,clothing,dog,4.000,L,Black,#1B1B1B,5\n`;
+    await page.getByTestId("bulk-csv-file-input").setInputFiles({
+      name: "three-drafts.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csvThree, "utf8"),
+    });
+    await page.getByTestId("submit-bulk-csv").click();
+    await expect(page.getByTestId("products-filter-drafts")).toBeVisible();
+    await page.getByTestId("products-filter-drafts").click();
+    await expect(page.getByText(`E2E Draft One ${runTag}`)).toBeVisible();
+
+    await page.goto(`/en/product/e2e-csv-1-${runTag}`);
+    await expect(page.getByRole("heading", { name: new RegExp(`E2E Draft One ${runTag}`) })).toHaveCount(0);
+  });
+
+  test("Admin Bulk Photo Import: drop 4 files for 2 drafts, match, upload, and publish one", async ({
+    page,
+  }) => {
+    const adminEmail = process.env.E2E_ADMIN_EMAIL;
+    const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+    test.skip(!adminEmail || !adminPassword, "Set E2E_ADMIN_EMAIL & E2E_ADMIN_PASSWORD for live admin photo E2E.");
+
+    await page.goto("/admin/login");
+    await page.fill("#admin-email", adminEmail!);
+    await page.fill("#admin-password", adminPassword!);
+    await page.getByRole("button", { name: /Sign In to Admin/i }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // Seed 2 drafts via Bulk CSV Import (draft 1 publish-ready after photo; draft 2 missing description_ar)
+    await page.goto("/admin/products");
+    await page.getByTestId("open-bulk-csv-btn").click();
+    const runTag = Date.now();
+    const slug1 = `e2e-photo-1-${runTag}`;
+    const slug2 = `e2e-photo-2-${runTag}`;
+    const csvTwo =
+      "slug,name_en,name_ar,category,pet_types,price_kwd,description_ar,variant_size,color_name_en,color_hex,stock_qty\n" +
+      `${slug1},E2E Photo Knit ${runTag},كنزة اختبار,clothing,dog,4.500,وصف عربي جاهز للنشر,S,Black,#1B1B1B,5\n` +
+      `${slug2},E2E Photo Draft ${runTag},مسودة بدون وصف,clothing,cat,3.500,,M,Cream,#FAF6F0,4\n`;
+    await page.getByTestId("bulk-csv-file-input").setInputFiles({
+      name: "two-photo-drafts.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csvTwo, "utf8"),
+    });
+    await page.getByTestId("submit-bulk-csv").click();
+    await expect(page.getByTestId("products-filter-drafts")).toBeVisible();
+
+    await page.goto("/admin/products/photos");
+    // Minimal 1x1 PNG buffer
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7+fX0AAAAASUVORK5CYII=",
+      "base64",
+    );
+
+    await page.getByTestId("bulk-photo-files-input").setInputFiles([
+      { name: `${slug1}__main.png`, mimeType: "image/png", buffer: tinyPng },
+      { name: `${slug1}__front.png`, mimeType: "image/png", buffer: tinyPng },
+      { name: `${slug2}__main.png`, mimeType: "image/png", buffer: tinyPng },
+      { name: `${slug2}__lifestyle-1.png`, mimeType: "image/png", buffer: tinyPng },
+    ]);
+
+    await expect(page.getByTestId(`photo-matrix-row-${slug1}`)).toBeVisible();
+    await expect(page.getByTestId(`photo-matrix-row-${slug2}`)).toBeVisible();
+
+    await page.getByTestId("upload-all-photos-btn").click();
+    await expect(page.getByText(/Saved/i).first()).toBeVisible({ timeout: 30_000 });
+
+    // Select both and publish -> only slug1 publishes, slug2 stays draft with reason
+    await page.getByTestId(`select-product-${slug2}`).check();
+    await page.getByTestId("publish-selected-btn").click();
+    await expect(page.getByTestId("publish-ineligible-report")).toContainText("Arabic description");
+    await expect(page.getByTestId(`photo-matrix-row-${slug1}`)).toContainText("Active");
+  });
+
+  test("Admin Bulk Export -> Edit Price/Stock -> Update Diff & Undo -> SKU Photo Matching", async ({
+    page,
+  }) => {
+    const adminEmail = process.env.E2E_ADMIN_EMAIL;
+    const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+    test.skip(!adminEmail || !adminPassword, "Set E2E_ADMIN_EMAIL & E2E_ADMIN_PASSWORD for live export/update/undo E2E.");
+
+    await page.goto("/admin/login");
+    await page.fill("#admin-email", adminEmail!);
+    await page.fill("#admin-password", adminPassword!);
+    await page.getByRole("button", { name: /Sign In to Admin/i }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // 1. Export Catalog -> verify CSV download & edit stock/price on Nordic sweater
+    await page.goto("/admin/products");
+    const exportRes = await page.request.get("/api/admin/products/export");
+    expect(exportRes.status()).toBe(200);
+    const exportedCsv = await exportRes.text();
+    expect(exportedCsv).toContain("nordic-fair-isle-knit-sweater");
+
+    // 2. Import edited price/stock in Update mode, review diff table, confirm & verify
+    const updateCsv =
+      "slug,sku,price_kwd,stock_qty\n" +
+      "nordic-fair-isle-knit-sweater,,4.800,2\n";
+    await page.getByTestId("open-bulk-csv-btn").click();
+    await page.getByTestId("import-mode-update_prices_stock").check();
+    await page.getByTestId("bulk-csv-file-input").setInputFiles({
+      name: "price-stock-update.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(updateCsv, "utf8"),
+    });
+    await expect(page.getByTestId("bulk-csv-diff-table")).toBeVisible();
+    await page.getByTestId("submit-bulk-csv").click();
+
+    // 3. Visit Import History & click Undo on latest batch
+    await page.goto("/admin/products/imports");
+    await expect(page.getByTestId("import-batches-list")).toBeVisible();
+    const firstUndoBtn = page.locator('[data-testid^="undo-batch-"]').first();
+    await firstUndoBtn.click();
+    await expect(page.getByTestId("undo-result-banner")).toBeVisible();
+
+    // 4. Verify SKU-named photos match automatically on /admin/products/photos
+    await page.goto("/admin/products/photos");
+    const tinyPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7+fX0AAAAASUVORK5CYII=",
+      "base64",
+    );
+    await page.getByTestId("bulk-photo-files-input").setInputFiles([
+      { name: "nordic-fair-isle-knit-sweater-studio.png", mimeType: "image/png", buffer: tinyPng },
+      { name: "nordic-fair-isle-knit-sweater-lifestyle.png", mimeType: "image/png", buffer: tinyPng },
+    ]);
+    await expect(page.getByTestId("photo-matrix-row-nordic-fair-isle-knit-sweater")).toContainText("main");
   });
 });

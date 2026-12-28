@@ -20,6 +20,7 @@ import { formatKWD } from "@/lib/format/currency";
 import type { DimensionUnit } from "@/lib/format/dimensions";
 import { resolveImageUrl } from "@/lib/images";
 import {
+  buildCartItemPayload,
   calculateSubscriptionUnitPrice,
   resolveVariantPrices,
   roundKwd,
@@ -326,7 +327,10 @@ export function ProductDetailClient({
       ? "knitwear"
       : "standard";
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const envSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const siteUrl =
+    envSiteUrl ||
+    (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
   const productUrl = `${siteUrl}/${locale}/product/${product.slug}`;
   const whatsappOrderUrl = buildProductWhatsAppUrl(locale, {
     productName: name,
@@ -354,29 +358,15 @@ export function ProductDetailClient({
     if (!selectedVariant && variants.length > 0) return;
 
     addToCart(
-      {
-        productId: product.id,
-        variantId: selectedVariant?.id ?? null,
-        slug: product.slug,
-        nameEn: product.name_en,
-        nameAr: product.name_ar,
-        unitPriceKwd: priceInfo.effectivePriceKwd,
+      buildCartItemPayload({
+        product,
+        variant: selectedVariant,
         imageUrl: isPlaceholderImageEntry(product.images.main)
           ? ""
           : resolveImageUrl(product.images.main),
-        size: selectedVariant?.size ?? null,
-        colorName: selectedVariant?.color_name ?? null,
-        maxStock: selectedVariant?.stock_qty ?? 50,
-        bundleWith: product.bundle_with,
-        bundleDiscountPercent: product.bundle_discount_percent,
         purchaseType: subEligible ? "subscription" : "one_time",
         intervalWeeks: subEligible ? intervalWeeks : undefined,
-        isSubscribable: Boolean(product.is_subscribable),
-        subscriptionDiscountPercent: product.subscription_discount_percent ?? null,
-        expressEligible: Boolean(product.express_eligible),
-        rewardPointsOverride: product.reward_points ?? null,
-        dimensionLabel: selectedVariant?.dimension_label ?? null,
-      },
+      }),
       quantity,
     );
     toast(tProduct("addedToCart", { name }));
@@ -698,6 +688,7 @@ export function ProductDetailClient({
                 locale={locale}
                 variant="compact"
                 livePaymentsEnabled={livePaymentsEnabled}
+                storeSettings={storeSettings}
               />
               <p className="mt-1.5 text-[11px] font-medium text-chocolate-soft">
                 {t("deliveryEstimate", { amount: freeThreshold })}
@@ -738,7 +729,7 @@ export function ProductDetailClient({
                     partner.product_variants.find((v) => v.stock_qty > 0) ??
                     partner.product_variants[0] ??
                     null;
-                  const pPrice = partner.sale_price_kwd ?? partner.price_kwd;
+                  const pPrice = resolveVariantPrices(partner, pVariant).effectivePriceKwd;
                   const discountPct = product.bundle_discount_percent || 15;
                   const combinedOriginal = roundKwd(activeUnitPrice + pPrice);
                   const combinedSavings = roundKwd((combinedOriginal * discountPct) / 100);
@@ -758,39 +749,23 @@ export function ProductDetailClient({
                     if ((!selectedVariant && variants.length > 0) || isOutOfStock) return;
 
                     addToCart(
-                      {
-                        productId: product.id,
-                        variantId: selectedVariant?.id ?? null,
-                        slug: product.slug,
-                        nameEn: product.name_en,
-                        nameAr: product.name_ar,
-                        unitPriceKwd: activeUnitPrice,
+                      buildCartItemPayload({
+                        product,
+                        variant: selectedVariant,
                         imageUrl: isPlaceholderImageEntry(product.images.main)
                           ? ""
                           : resolveImageUrl(product.images.main),
-                        size: selectedVariant?.size ?? null,
-                        colorName: selectedVariant?.color_name ?? null,
-                        maxStock: selectedVariant?.stock_qty ?? 50,
-                        bundleWith: product.bundle_with,
-                        bundleDiscountPercent: product.bundle_discount_percent,
-                      },
+                      }),
                       quantity,
                     );
 
-                    addToCart({
-                      productId: partner.id,
-                      variantId: pVariant?.id ?? null,
-                      slug: partner.slug,
-                      nameEn: partner.name_en,
-                      nameAr: partner.name_ar,
-                      unitPriceKwd: pPrice,
-                      imageUrl: pPlaceholder ? "" : resolveImageUrl(partner.images.main),
-                      size: pVariant?.size ?? null,
-                      colorName: pVariant?.color_name ?? null,
-                      maxStock: pVariant?.stock_qty ?? 50,
-                      bundleWith: partner.bundle_with,
-                      bundleDiscountPercent: partner.bundle_discount_percent,
-                    });
+                    addToCart(
+                      buildCartItemPayload({
+                        product: partner,
+                        variant: pVariant,
+                        imageUrl: pPlaceholder ? "" : resolveImageUrl(partner.images.main),
+                      }),
+                    );
 
                     toast(t("addedBothToast"));
                   };

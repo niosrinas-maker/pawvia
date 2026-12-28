@@ -50,8 +50,22 @@ export const imageEntrySchema = z.union([
   }),
 ]);
 
+export const PRODUCT_CATEGORY_VALUES = [
+  "clothing",
+  "collars_leashes",
+  "toys",
+  "bowls_feeders",
+  "beds_grooming",
+  "accessories",
+] as const;
+
+export const PET_TYPE_VALUES = ["dog", "cat", "bird", "small_pet"] as const;
+
+export const IMPORT_MAX_FILE_BYTES = 1_048_576; // 1 MB
+export const IMPORT_MAX_CSV_ROWS = 500;
+
 export const productImagesSchema = z.object({
-  main: imageEntrySchema,
+  main: imageEntrySchema.optional(),
   front: imageEntrySchema.optional(),
   side: imageEntrySchema.optional(),
   back: imageEntrySchema.optional(),
@@ -136,17 +150,8 @@ export const productFormSchema = z
     name_ar: z.string().trim().min(2, "Arabic name is required"),
     description_en: z.string().trim().default(""),
     description_ar: z.string().trim().default(""),
-    category: z.enum([
-      "clothing",
-      "collars_leashes",
-      "toys",
-      "bowls_feeders",
-      "beds_grooming",
-      "accessories",
-    ]),
-    pet_types: z
-      .array(z.enum(["dog", "cat", "bird", "small_pet"]))
-      .min(1, "Select at least one pet type"),
+    category: z.enum(PRODUCT_CATEGORY_VALUES),
+    pet_types: z.array(z.enum(PET_TYPE_VALUES)).min(1, "Select at least one pet type"),
     price_kwd: z.number().min(0, "Price must be >= 0"),
     sale_price_kwd: z.number().min(0).nullable(),
     sku: z.string().trim().min(2, "Product SKU is required"),
@@ -185,7 +190,65 @@ export const productFormSchema = z
       path: ["sale_price_kwd"],
       message: "Sale price must be strictly lower than original price",
     },
+  )
+  .refine(
+    (data) => !data.is_active || Boolean(data.images?.main),
+    {
+      path: ["images", "main"],
+      message: "Active products require a Main Studio Image (upload a photo or save as Draft)",
+    },
   );
+
+export const BULK_IMPORT_MODES = [
+  "create_drafts",
+  "update_prices_stock",
+  "update_drafts_full",
+] as const;
+
+export const bulkImportRequestSchema = z.object({
+  csvText: z.string().min(1, "CSV content is required"),
+  mode: z.enum(BULK_IMPORT_MODES).default("create_drafts"),
+  stockMode: z.enum(["add", "set"]).default("add"),
+  updateExistingDrafts: z.boolean().default(false),
+  overwriteConflicts: z.boolean().default(false),
+  dryRun: z.boolean().default(false),
+  reviewedRisky: z.boolean().default(false),
+  fileName: z.string().trim().max(240).optional(),
+});
+
+export type BulkImportRequestInput = z.infer<typeof bulkImportRequestSchema>;
+
+export const bulkPhotoCommitItemSchema = z.object({
+  slot: z.string().trim().min(1).max(40),
+  slotKind: z.enum(["main", "front", "side", "back", "lifestyle", "macro", "detail"]),
+  slotIndex: z.number().int().min(1).nullable(),
+  url: z
+    .string()
+    .trim()
+    .url("Photo URL must be a valid URL")
+    .refine(
+      (u) => u.startsWith("https://") || u.startsWith("http://"),
+      "Photo URL must be http(s)",
+    ),
+  alt_en: z.string().trim().max(200),
+  alt_ar: z.string().trim().max(200),
+  color_hex: z
+    .string()
+    .trim()
+    .regex(/^#[0-9A-F]{6}$/)
+    .nullable(),
+  variant_id: z.string().uuid().nullable(),
+});
+
+export const bulkPhotosCommitSchema = z.object({
+  productId: z.string().uuid(),
+  replaceExisting: z.boolean().default(false),
+  photos: z.array(bulkPhotoCommitItemSchema).min(1).max(50),
+});
+
+export const bulkPublishSchema = z.object({
+  productIds: z.array(z.string().uuid()).min(1, "Select at least one product").max(500),
+});
 
 export type ProductFormInput = z.infer<typeof productFormSchema>;
 

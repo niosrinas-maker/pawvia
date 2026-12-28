@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { productFormSchema } from "@/lib/admin/schemas";
 import { getAuthorizedAdminClient } from "@/lib/supabase/admin-api";
+import type { ProductImages } from "@/types/db";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,6 +49,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Slug is already in use by another product." }, { status: 409 });
   }
 
+  const productImages: ProductImages = {
+    main: input.images.main || `placeholder://${input.category}`,
+    ...(input.images.front ? { front: input.images.front } : {}),
+    ...(input.images.side ? { side: input.images.side } : {}),
+    ...(input.images.back ? { back: input.images.back } : {}),
+    ...(input.images.lifestyle ? { lifestyle: input.images.lifestyle } : {}),
+  };
+
   const { error: prodError } = await auth.supabase.from("products").upsert({
     id: input.id,
     slug: input.slug,
@@ -61,7 +70,7 @@ export async function POST(request: NextRequest) {
     sale_price_kwd:
       input.sale_price_kwd !== null ? Number(input.sale_price_kwd.toFixed(3)) : null,
     sku: input.sku,
-    images: input.images,
+    images: productImages,
     model_3d_url: input.model_3d_url || null,
     animation_config: input.animation_config,
     size_chart: input.size_chart ?? null,

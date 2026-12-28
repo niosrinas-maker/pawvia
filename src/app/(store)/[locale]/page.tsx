@@ -10,6 +10,7 @@ import {
   getFeaturedCollection,
 } from "@/lib/supabase/collections";
 import { getFeaturedProducts } from "@/lib/supabase/products";
+import { getStoreSettings } from "@/lib/supabase/settings";
 import { getActivePetTips } from "@/lib/supabase/tips";
 import { HeroSection } from "@/components/home/HeroSection";
 import { InfoMarquee } from "@/components/home/InfoMarquee";
@@ -52,15 +53,23 @@ export default async function HomePage({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [featured, featuredCollection, collections, collectionCounts, bundlePairs, petTips] =
-    await Promise.all([
-      getFeaturedProducts(4),
-      getFeaturedCollection(),
-      getActiveCollections(),
-      getCollectionCounts(),
-      getBundleSpotlightProducts(3),
-      getActivePetTips(),
-    ]);
+  const [
+    featured,
+    featuredCollection,
+    collections,
+    collectionCounts,
+    bundlePairs,
+    petTips,
+    storeSettings,
+  ] = await Promise.all([
+    getFeaturedProducts(4),
+    getFeaturedCollection(),
+    getActiveCollections(),
+    getCollectionCounts(),
+    getBundleSpotlightProducts(3),
+    getActivePetTips(),
+    getStoreSettings(),
+  ]);
 
   const livePaymentsEnabled = isLivePaymentConfigured();
   const homeJsonLd = buildHomeJsonLd(locale);
@@ -75,7 +84,14 @@ export default async function HomePage({
         />
       ))}
       <HeroSection locale={locale} featuredProduct={featured.products[0] ?? null} />
-      <InfoMarquee locale={locale} />
+      <InfoMarquee locale={locale} storeSettings={storeSettings} />
+      <div className="pt-8">
+        <TrustBar
+          locale={locale}
+          livePaymentsEnabled={livePaymentsEnabled}
+          storeSettings={storeSettings}
+        />
+      </div>
       <PortalZoomSection
         collection={featuredCollection}
         products={featured.products}
@@ -93,7 +109,6 @@ export default async function HomePage({
       />
       <BundleSpotlight pairs={bundlePairs} locale={locale} />
       <PetTipsSlider tips={petTips} locale={locale} />
-      <TrustBar locale={locale} livePaymentsEnabled={livePaymentsEnabled} />
       <CareCornerTeaser />
       <VipReferralTeaser />
     </main>
