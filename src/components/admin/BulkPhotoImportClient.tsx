@@ -1078,7 +1078,7 @@ export function BulkPhotoImportClient({
                                     t.status === "saving" ? (
                                       <Loader2 className="h-3 w-3 animate-spin text-chocolate" />
                                     ) : t.status === "done" ? (
-                                      <span className="inline-flex items-center gap-0.5 font-bold text-success">
+                                      <span className="inline-flex items-center gap-0.5 font-bold text-success-text">
                                         <CheckCircle2 className="h-3 w-3" />
                                         Saved
                                       </span>
@@ -1206,7 +1206,7 @@ export function BulkPhotoImportClient({
             Missing Main Photo ({productsMissingMain.length})
           </p>
           {productsMissingMain.length === 0 ? (
-            <p className="mt-2 text-xs font-semibold text-success">
+            <p className="mt-2 text-xs font-semibold text-success-text">
               All catalog products have a main (or front fallback) photo!
             </p>
           ) : (

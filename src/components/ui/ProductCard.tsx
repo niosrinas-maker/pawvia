@@ -31,7 +31,9 @@ export interface ProductCardProps {
   locale: AppLocale | string;
   rating?: number;
   reviewCount?: number;
-  priority?: boolean;
+  preload?: boolean;
+  loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
   className?: string;
 }
 
@@ -131,7 +133,9 @@ export function ProductCard({
   locale,
   rating,
   reviewCount,
-  priority = false,
+  preload = false,
+  loading,
+  fetchPriority,
   className,
 }: ProductCardProps) {
   const t = useTranslations("product");
@@ -397,9 +401,10 @@ export function ProductCard({
                       ? (isTouchDevice && displayedTouchSlot ? displayedTouchSlot.altAr : primarySlot.altAr)
                       : (isTouchDevice && displayedTouchSlot ? displayedTouchSlot.altEn : primarySlot.altEn)
                   }
-                  priority={priority}
-                  fetchPriority={priority ? "high" : undefined}
-                  sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 280px"
+                  preload={preload}
+                  loading={loading}
+                  fetchPriority={fetchPriority}
+                  sizes="(max-width: 640px) 80vw, (max-width: 1024px) 44vw, 280px"
                   imgClassName="transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 />
 
@@ -416,7 +421,7 @@ export function ProductCard({
                     <CroppedImage
                       entry={hoverTargetSlot.entry}
                       alt={isArabic ? hoverTargetSlot.altAr : hoverTargetSlot.altEn}
-                      sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 280px"
+                      sizes="(max-width: 640px) 80vw, (max-width: 1024px) 44vw, 280px"
                     />
                   </div>
                 )}

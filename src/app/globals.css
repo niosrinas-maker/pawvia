@@ -15,6 +15,7 @@
   --white: #ffffff;
 
   --success: #5e9e6e;
+  --success-text: #2e6b3e; /* WCAG AA+ success text (6.39:1 white, 5.93:1 cream, 5.42:1 peach) */
   --warning: #e0a03a;
   --danger: #c0392b;
 
@@ -44,6 +45,7 @@
   --color-peach: var(--peach);
   --color-white: var(--white);
   --color-success: var(--success);
+  --color-success-text: var(--success-text);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
 

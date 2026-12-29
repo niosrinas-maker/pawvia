@@ -456,7 +456,7 @@ export function CartContent({
           <p className="mt-2 text-xs font-semibold text-warning">{t("couponNonStackable")}</p>
         )}
         {appliedCoupon && (
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs font-bold text-success">
+          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs font-bold text-success-text">
             <span>
               {t("couponActive", { code: appliedCoupon.code })} (
               -{formatKWD(pricing.couponDiscountKwd, locale)})
@@ -496,7 +496,7 @@ export function CartContent({
           )}
 
           {pricing.couponDiscountKwd > 0 && (
-            <div className="flex justify-between font-semibold text-success">
+            <div className="flex justify-between font-semibold text-success-text">
               <span>{t("couponSavings")}</span>
               <span dir="ltr">-{formatKWD(pricing.couponDiscountKwd, locale)}</span>
             </div>

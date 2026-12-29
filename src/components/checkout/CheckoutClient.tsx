@@ -1078,7 +1078,7 @@ export function CheckoutClient({
                 </Button>
               </div>
               {appliedCoupon && (
-                <div className="mt-2 flex items-center justify-between gap-2 text-xs font-bold text-[#2E6B3E]">
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs font-bold text-success-text">
                   <span>{tCart("couponActive", { code: appliedCoupon.code })}</span>
                   <button
                     type="button"
@@ -1107,7 +1107,7 @@ export function CheckoutClient({
                 </div>
               )}
               {pricing.couponDiscountKwd > 0 && (
-                <div className="flex justify-between font-semibold text-[#2E6B3E]">
+                <div className="flex justify-between font-semibold text-success-text">
                   <span>
                     {tCart("couponSavings")} ({appliedCoupon?.code})
                   </span>
@@ -1126,7 +1126,7 @@ export function CheckoutClient({
                 </span>
               </div>
               {pricing.creditUsedKwd > 0 && (
-                <div className="flex justify-between font-semibold text-[#2E6B3E]">
+                <div className="flex justify-between font-semibold text-success-text">
                   <span>{t("creditApplied")}</span>
                   <span dir="ltr">-{formatKWD(pricing.creditUsedKwd, locale)}</span>
                 </div>
@@ -1215,7 +1215,7 @@ export function CheckoutClient({
             </Button>
 
             <p className="flex items-center justify-center gap-1.5 text-[11px] text-chocolate-soft">
-              <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
               <span>{t("secureNote")}</span>
             </p>
           </div>

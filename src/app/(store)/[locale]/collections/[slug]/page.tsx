@@ -210,8 +210,9 @@ export default async function CollectionLandingPage({
                   src={collection.image_url}
                   alt={title}
                   fill
-                  priority
-                  sizes="(max-width: 1024px) 100vw, 33vw"
+                  preload
+                  fetchPriority="high"
+                  sizes="(max-width: 640px) 80vw, (max-width: 1024px) 90vw, 370px"
                   className="object-cover"
                 />
               </div>
@@ -231,6 +232,7 @@ export default async function CollectionLandingPage({
           lockedPet={collection.filter.pet_type}
           lockedTag={collection.filter.tag}
           hideHeader={true}
+          prioritizeFirstCards={false}
           initialParams={{
             category,
             pet,

@@ -358,7 +358,7 @@ function ProductShowcaseInner({
       <CroppedImage
         entry={entry}
         alt={label}
-        priority={isPriority}
+        preload={isPriority}
         fetchPriority={isPriority ? "high" : undefined}
         sizes={sizes}
         imgClassName={imgClassName}

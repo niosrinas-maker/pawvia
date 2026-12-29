@@ -347,9 +347,9 @@ export function ProductGallery({
                     <CroppedImage
                       entry={slide.entry}
                       alt={slide.alt}
-                      priority={idx === 0}
+                      preload={idx === 0}
                       fetchPriority={idx === 0 ? "high" : undefined}
-                      sizes="(max-width: 1024px) 96vw, 580px"
+                      sizes="(max-width: 640px) 80vw, (max-width: 1024px) 92vw, 580px"
                     />
                     {slide.kind === "macro" && (
                       <span className="absolute bottom-3 start-3 rounded-full bg-espresso/85 px-3 py-1 text-xs font-bold text-cream backdrop-blur-xs">

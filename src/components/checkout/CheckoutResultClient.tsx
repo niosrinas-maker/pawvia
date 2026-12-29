@@ -149,7 +149,7 @@ function CheckoutResultInner() {
     <div className="rounded-[24px] border border-chocolate/15 bg-white p-8 text-center shadow-paw-elevated">
       <div
         className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
-          isSuccess ? "bg-success/15 text-success" : "bg-danger/10 text-danger"
+          isSuccess ? "bg-success/15 text-success-text" : "bg-danger/10 text-danger"
         }`}
       >
         {isSuccess ? (

@@ -299,7 +299,7 @@ export function Spin360Viewer({
           <CroppedImage
             entry={activeItem.entry}
             alt={activeItem.alt}
-            priority={true}
+            loading="eager"
             sizes="(max-width: 1024px) 95vw, 560px"
           />
         )}

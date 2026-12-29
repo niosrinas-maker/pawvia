@@ -116,7 +116,7 @@ export default async function OrderConfirmationPage({
       <div className="space-y-6 rounded-[28px] border border-chocolate/10 bg-white p-6 shadow-paw-card sm:p-10 text-start">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-chocolate/10 pb-5">
           <div className="flex items-start gap-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-text">
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </span>
             <div>
@@ -170,7 +170,7 @@ export default async function OrderConfirmationPage({
             <span>{formatKWD(order.subtotal_kwd, locale)}</span>
           </div>
           {Number(order.discount_kwd) > 0 && (
-            <div className="flex justify-between font-semibold text-success">
+            <div className="flex justify-between font-semibold text-success-text">
               <span>{t("discounts")}</span>
               <span>-{formatKWD(order.discount_kwd, locale)}</span>
             </div>
@@ -180,7 +180,7 @@ export default async function OrderConfirmationPage({
             <span>{formatKWD(order.delivery_fee_kwd, locale)}</span>
           </div>
           {Number(order.credit_used_kwd) > 0 && (
-            <div className="flex justify-between font-semibold text-success">
+            <div className="flex justify-between font-semibold text-success-text">
               <span>{t("creditApplied")}</span>
               <span>-{formatKWD(order.credit_used_kwd, locale)}</span>
             </div>

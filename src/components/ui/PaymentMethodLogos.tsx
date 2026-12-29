@@ -24,7 +24,7 @@ export function PaymentMethodLogos({
       )}
       <div className="flex flex-wrap items-center gap-1.5" aria-label={t("paymentsTitle")}>
         <span className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-chocolate/15 bg-white px-2 text-[11px] font-bold text-chocolate">
-          <Banknote className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+          <Banknote className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
           <span>{t("paymentCod")}</span>
         </span>
         <span className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#25D366]/40 bg-[#25D366]/15 px-2 text-[11px] font-bold text-[#0F2A1A]">

@@ -57,7 +57,7 @@ export function HeroStageStatic({
         <Heart className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
       </div>
 
-      {/* Center Circular Badge & Sweater Showcase (LCP image renders immediately with priority + fetchPriority="high") */}
+      {/* Center Circular Badge & Sweater Showcase (LCP image on mobile renders immediately with preload + fetchPriority="high") */}
       <div
         style={{
           transform: `translate3d(${px}px, ${py}px, 0)`,
@@ -70,7 +70,7 @@ export function HeroStageStatic({
               src="/demo/crops/hero-cat.webp"
               alt={t("orbitCard1")}
               fill
-              priority
+              preload
               fetchPriority="high"
               sizes="(max-width: 640px) 208px, 272px"
               className="object-cover object-top"

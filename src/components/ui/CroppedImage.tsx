@@ -11,7 +11,8 @@ interface CroppedImageProps {
   alt: string;
   className?: string;
   imgClassName?: string;
-  priority?: boolean;
+  preload?: boolean;
+  loading?: "eager" | "lazy";
   fetchPriority?: "high" | "low" | "auto";
   sizes?: string;
 }
@@ -26,12 +27,15 @@ export function CroppedImage({
   alt,
   className,
   imgClassName,
-  priority = false,
+  preload = false,
+  loading,
   fetchPriority,
-  sizes = "(max-width: 640px) 92vw, (max-width: 1024px) 48vw, 33vw",
+  sizes = "(max-width: 640px) 80vw, (max-width: 1024px) 44vw, 33vw",
 }: CroppedImageProps) {
   const url = resolveImageUrl(entry);
   const crop = resolveImageCrop(entry);
+  // Next.js 16: never combine `preload={true}` with the `loading` prop.
+  const imgLoadingProps = preload ? { preload: true } : loading ? { loading } : {};
 
   if (!crop) {
     return (
@@ -41,7 +45,7 @@ export function CroppedImage({
           alt={alt}
           fill
           sizes={sizes}
-          priority={priority}
+          {...imgLoadingProps}
           fetchPriority={fetchPriority}
           className={cn("object-cover", imgClassName)}
         />
@@ -69,7 +73,7 @@ export function CroppedImage({
         width={900}
         height={900}
         sizes={sizes}
-        priority={priority}
+        {...imgLoadingProps}
         fetchPriority={fetchPriority}
         style={style}
         className={imgClassName}

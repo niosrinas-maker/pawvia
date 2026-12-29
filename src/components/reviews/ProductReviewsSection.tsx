@@ -173,7 +173,7 @@ export function ProductReviewsSection({
           ) : submittedNotice ? (
             <div className="rounded-[20px] border border-success/30 bg-success/10 p-6">
               <p className="flex items-center gap-2 font-display text-base font-bold text-chocolate">
-                <CheckCircle2 className="h-5 w-5 text-success" aria-hidden="true" />
+                <CheckCircle2 className="h-5 w-5 text-success-text" aria-hidden="true" />
                 <span>{t("moderationNoticeTitle")}</span>
               </p>
               <p className="mt-1 text-sm text-chocolate-soft">{t("moderationNoticeBody")}</p>

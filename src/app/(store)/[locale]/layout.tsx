@@ -152,6 +152,7 @@ export default async function StoreLocaleLayout({
     <html
       lang={locale}
       dir={isArabic ? "rtl" : "ltr"}
+      data-scroll-behavior="smooth"
       className={fontClasses}
       style={localeFontVars}
       suppressHydrationWarning

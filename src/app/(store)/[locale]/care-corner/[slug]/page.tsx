@@ -111,7 +111,8 @@ export default async function CareArticleDetailPage({
               src={article.cover_url}
               alt={title}
               fill
-              priority
+              preload
+              fetchPriority="high"
               sizes="(max-width: 768px) 100vw, 896px"
               className="object-cover"
             />

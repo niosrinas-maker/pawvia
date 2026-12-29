@@ -55,6 +55,7 @@ interface CatalogClientProps {
   breeds?: BreedRow[];
   bedClearanceCm?: number;
   showSizeFinderStrip?: boolean;
+  prioritizeFirstCards?: boolean;
 }
 
 const PET_KEYS: PetType[] = ["dog", "cat", "bird", "small_pet"];
@@ -83,6 +84,7 @@ export function CatalogClient({
   breeds = SEEDED_BREEDS,
   bedClearanceCm = 15,
   showSizeFinderStrip = false,
+  prioritizeFirstCards = true,
 }: CatalogClientProps) {
   const visiblePetKeys = counts ? PET_KEYS.filter((key) => (counts.pets[key] ?? 0) > 0) : PET_KEYS;
   const visibleCategoryKeys = counts
@@ -603,7 +605,8 @@ export function CatalogClient({
                     key={product.id}
                     product={product}
                     locale={locale}
-                    priority={idx < 2}
+                    loading={prioritizeFirstCards && idx < 2 ? "eager" : undefined}
+                    fetchPriority={prioritizeFirstCards && idx === 0 ? "high" : undefined}
                   />
                 ))}
               </div>

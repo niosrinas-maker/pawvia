@@ -584,7 +584,7 @@ export function BulkCsvImportModal({ open, onClose, onImported }: BulkCsvImportM
                               Warning
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 font-bold text-success">
+                            <span className="inline-flex items-center gap-1 font-bold text-success-text">
                               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                               Parsed
                             </span>

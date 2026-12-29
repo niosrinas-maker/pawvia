@@ -34,6 +34,7 @@ export default function AdminRootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       dir="ltr"
+      data-scroll-behavior="smooth"
       className={`${fredoka.variable} ${nunito.variable}`}
       style={fontVars}
     >
