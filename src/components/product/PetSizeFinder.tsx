@@ -314,7 +314,7 @@ export function PetSizeFinder({
             <Badge variant="bestseller">
               {t("recommendedTitle", { size: result.recommendation.recommendedSize })}
             </Badge>
-            <span className="text-[11px] font-bold text-blush-deep">
+            <span className="text-[11px] font-bold text-berry">
               {result.source === "breed" && selectedBreed
                 ? t("confidenceBreed", {
                     breed: isArabic ? selectedBreed.name_ar : selectedBreed.name_en,

@@ -87,12 +87,12 @@ export function CareCornerListClient({
                     </span>
                   ))}
                 </div>
-                <h2 className="mt-3 font-display text-lg font-bold text-chocolate group-hover:text-blush-deep">
+                <h2 className="mt-3 font-display text-lg font-bold text-chocolate group-hover:text-berry">
                   {title}
                 </h2>
                 <p className="mt-2 line-clamp-3 text-sm text-chocolate-soft">{excerpt}</p>
 
-                <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-blush-deep">
+                <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-berry">
                   <span>{t("readMore")}</span>
                   <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
                 </span>

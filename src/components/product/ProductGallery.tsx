@@ -288,10 +288,11 @@ export function ProductGallery({
             onChange={(val) => setViewMode(val as "gallery" | "interactive")}
             ariaLabel={t("viewModeLabel")}
             options={[
-              { id: "gallery", label: t("modeGallery") },
+              { id: "gallery", label: t("modeGallery"), testId: "gallery-tab-gallery" },
               {
                 id: "interactive",
                 label: qualifies360 ? t("modeSpin360") : t("modeMultiAngle"),
+                testId: "gallery-tab-interactive",
               },
             ]}
           />
@@ -319,7 +320,20 @@ export function ProductGallery({
                 role="region"
                 aria-roledescription="carousel"
                 aria-label={name}
-                className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth no-scrollbar"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (slides.length <= 1) return;
+                  const isPrev = isArabic ? e.key === "ArrowRight" : e.key === "ArrowLeft";
+                  const isNext = isArabic ? e.key === "ArrowLeft" : e.key === "ArrowRight";
+                  if (isPrev) {
+                    e.preventDefault();
+                    scrollToSlide((activeIndex - 1 + slides.length) % slides.length);
+                  } else if (isNext) {
+                    e.preventDefault();
+                    scrollToSlide((activeIndex + 1) % slides.length);
+                  }
+                }}
+                className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth no-scrollbar focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
               >
                 {slides.map((slide, idx) => (
                   <div

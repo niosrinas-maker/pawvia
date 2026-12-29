@@ -94,7 +94,7 @@ export default async function CareArticleDetailPage({
       <article className="mx-auto max-w-3xl space-y-6 rounded-[28px] border border-chocolate/10 bg-white p-6 shadow-paw-card sm:p-10">
         <Link
           href="/care-corner"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-berry hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
           <span>{t("backToCorner")}</span>

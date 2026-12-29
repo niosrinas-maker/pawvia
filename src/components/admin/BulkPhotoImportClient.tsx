@@ -965,7 +965,7 @@ export function BulkPhotoImportClient({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Link
                               href={`/admin/products/${product.id}`}
-                              className="font-display text-sm font-bold text-chocolate hover:text-blush-deep"
+                              className="font-display text-sm font-bold text-chocolate hover:text-berry"
                             >
                               {product.name_en}
                             </Link>

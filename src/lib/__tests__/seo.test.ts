@@ -89,13 +89,28 @@ describe("SEO & Category URL Slug helpers", () => {
     expect(offers["@type"]).toBe("Offer");
     expect(offers.priceCurrency).toBe("KWD");
     expect(offers.price).toBe("3.900");
-    expect(offers.priceValidUntil).toMatch(/^\d{4}-12-31$/);
+    // Must omit priceValidUntil when no real sale end date exists
+    expect(offers.priceValidUntil).toBeUndefined();
     expect((offers.shippingDetails as Record<string, unknown>)["@type"]).toBe("OfferShippingDetails");
-    expect((offers.hasMerchantReturnPolicy as Record<string, unknown>)["@type"]).toBe(
-      "MerchantReturnPolicy",
-    );
+    const returnPolicy = offers.hasMerchantReturnPolicy as Record<string, unknown>;
+    expect(returnPolicy["@type"]).toBe("MerchantReturnPolicy");
+    expect(returnPolicy.merchantReturnDays).toBe(7);
+    expect(returnPolicy.refundType).toBe("https://schema.org/ExchangeRefund");
+    expect(returnPolicy.merchantReturnLink).toMatch(/\/en\/returns$/);
     expect(productJsonLd.aggregateRating).toBeUndefined();
     expect(productJsonLd.review).toBeUndefined();
+
+    // Emits priceValidUntil only when a real saleEndsAt date is passed
+    const { productJsonLd: datedSaleJsonLd } = buildProductJsonLd({
+      product: nordic,
+      locale: "en",
+      categoryLabel: "Clothing & Winter Wear",
+      images: ["/demo/crops/nordic-front.webp"],
+      reviews: [],
+      ratingSummary: null,
+      saleEndsAt: "2027-01-31T23:59:59Z",
+    });
+    expect((datedSaleJsonLd.offers as Record<string, unknown>).priceValidUntil).toBe("2027-01-31");
 
     // Multi-price variants emit AggregateOffer with lowPrice / highPrice
     const multiPriceProduct = {

@@ -277,7 +277,7 @@ export function ProductsListClient({
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/admin/products/${p.id}`}
-                      className="truncate font-display text-base font-bold text-chocolate hover:text-blush-deep"
+                      className="truncate font-display text-base font-bold text-chocolate hover:text-berry"
                     >
                       {p.name_en}
                     </Link>

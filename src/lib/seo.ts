@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { BRAND_NAME_AR, STORE_CONFIG, categoryToUrlSlug } from "@/lib/config";
 import { resolveVariantPrices } from "@/lib/pricing";
+import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import type { ProductWithVariants, ReviewRow } from "@/types/db";
+import type { ProductWithVariants, ReviewRow, StoreSettingsBundle } from "@/types/db";
 
 export function getSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000";
@@ -199,8 +200,20 @@ export function buildProductJsonLd(params: {
   images: string[];
   reviews: ReviewRow[];
   ratingSummary: { avg_rating: number; review_count: number } | null;
+  storeSettings?: StoreSettingsBundle;
+  /** Real ISO sale end date (YYYY-MM-DD or full ISO timestamp). Omitted when no real end date exists. */
+  saleEndsAt?: string | null;
 }) {
-  const { product, locale, categoryLabel, images, reviews, ratingSummary } = params;
+  const {
+    product,
+    locale,
+    categoryLabel,
+    images,
+    reviews,
+    ratingSummary,
+    storeSettings = DEFAULT_STORE_SETTINGS,
+    saleEndsAt = null,
+  } = params;
   const siteUrl = getSiteUrl();
   const isArabic = locale === "ar";
   const brandName = isArabic ? BRAND_NAME_AR : STORE_CONFIG.brandName;
@@ -220,17 +233,70 @@ export function buildProductJsonLd(params: {
   const hasPriceRange = variants.length > 1 && minVariantPrice < maxVariantPrice;
 
   const totalStock = variants.reduce((sum, v) => sum + v.stock_qty, 0);
-  const shippingRateKwd =
-    minVariantPrice >= STORE_CONFIG.freeDeliveryThresholdKwd
-      ? 0
-      : STORE_CONFIG.standardDeliveryFeeKwd;
+  const standardFeeKwd = storeSettings.delivery.standard_fee_kwd;
+  const freeThresholdKwd = storeSettings.delivery.free_threshold_kwd;
+  const shippingRateKwd = minVariantPrice >= freeThresholdKwd ? 0 : standardFeeKwd;
 
   const reviewCount = ratingSummary?.review_count ?? 0;
   const avgRating = reviewCount >= 1 && ratingSummary ? ratingSummary.avg_rating : null;
 
   const productUrl = `${siteUrl}/${locale}/product/${product.slug}`;
   const categoryUrl = `${siteUrl}/${locale}/shop/${categoryToUrlSlug(product.category)}`;
-  const priceValidUntilYear = new Date().getUTCFullYear() + 1;
+  const returnsUrl = `${siteUrl}/${locale}/returns`;
+
+  // Only emit priceValidUntil when a real sale end date exists.
+  const normalizedSaleEnd =
+    saleEndsAt && /^\d{4}-\d{2}-\d{2}/.test(saleEndsAt.trim())
+      ? saleEndsAt.trim().slice(0, 10)
+      : null;
+
+  // Derive transit bounds honestly from Kuwait governorate ETAs (same-day = 0, next-day = 1).
+  const hasSameDayEta = STORE_CONFIG.governorateEtas.some((g) =>
+    g.standardEtaEn.toLowerCase().includes("same day"),
+  );
+  const minTransitDays = hasSameDayEta ? 0 : 1;
+  const maxTransitDays = 1;
+
+  const shippingDetails = {
+    "@type": "OfferShippingDetails",
+    shippingRate: {
+      "@type": "MonetaryAmount",
+      value: shippingRateKwd.toFixed(3),
+      currency: "KWD",
+    },
+    shippingDestination: {
+      "@type": "DefinedRegion",
+      addressCountry: "KW",
+    },
+    deliveryTime: {
+      "@type": "ShippingDeliveryTime",
+      handlingTime: {
+        "@type": "QuantitativeValue",
+        minValue: 0,
+        maxValue: 1,
+        unitCode: "DAY",
+      },
+      transitTime: {
+        "@type": "QuantitativeValue",
+        minValue: minTransitDays,
+        maxValue: maxTransitDays,
+        unitCode: "DAY",
+      },
+    },
+  };
+
+  // Reflect Pawvia's real published policy: 7-day unused-with-tags size exchange (no cash refunds).
+  const hasMerchantReturnPolicy = {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "KW",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: 7,
+    refundType: "https://schema.org/ExchangeRefund",
+    itemCondition: "https://schema.org/NewCondition",
+    returnMethod: "https://schema.org/ReturnByMail",
+    returnFees: "https://schema.org/ReturnShippingFees",
+    merchantReturnLink: returnsUrl,
+  };
 
   const absoluteImages = images.map((img) => (img.startsWith("http") ? img : `${siteUrl}${img}`));
 
@@ -289,46 +355,13 @@ export function buildProductJsonLd(params: {
           offerCount: variants.length,
           availability:
             totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-          ...(hasSale ? { priceValidUntil: `${priceValidUntilYear}-12-31` } : {}),
+          ...(hasSale && normalizedSaleEnd ? { priceValidUntil: normalizedSaleEnd } : {}),
           seller: {
             "@type": "Organization",
             name: brandName,
           },
-          shippingDetails: {
-            "@type": "OfferShippingDetails",
-            shippingRate: {
-              "@type": "MonetaryAmount",
-              value: shippingRateKwd.toFixed(3),
-              currency: "KWD",
-            },
-            shippingDestination: {
-              "@type": "DefinedRegion",
-              addressCountry: "KW",
-            },
-            deliveryTime: {
-              "@type": "ShippingDeliveryTime",
-              handlingTime: {
-                "@type": "QuantitativeValue",
-                minValue: 0,
-                maxValue: 1,
-                unitCode: "DAY",
-              },
-              transitTime: {
-                "@type": "QuantitativeValue",
-                minValue: 0,
-                maxValue: 1,
-                unitCode: "DAY",
-              },
-            },
-          },
-          hasMerchantReturnPolicy: {
-            "@type": "MerchantReturnPolicy",
-            applicableCountry: "KW",
-            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-            merchantReturnDays: 7,
-            returnMethod: "https://schema.org/ReturnByMail",
-            returnFees: "https://schema.org/ReturnShippingFees",
-          },
+          shippingDetails,
+          hasMerchantReturnPolicy,
         }
       : {
           "@type": "Offer",
@@ -338,46 +371,13 @@ export function buildProductJsonLd(params: {
           availability:
             totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
           itemCondition: "https://schema.org/NewCondition",
-          ...(hasSale ? { priceValidUntil: `${priceValidUntilYear}-12-31` } : {}),
+          ...(hasSale && normalizedSaleEnd ? { priceValidUntil: normalizedSaleEnd } : {}),
           seller: {
             "@type": "Organization",
             name: brandName,
           },
-          shippingDetails: {
-            "@type": "OfferShippingDetails",
-            shippingRate: {
-              "@type": "MonetaryAmount",
-              value: shippingRateKwd.toFixed(3),
-              currency: "KWD",
-            },
-            shippingDestination: {
-              "@type": "DefinedRegion",
-              addressCountry: "KW",
-            },
-            deliveryTime: {
-              "@type": "ShippingDeliveryTime",
-              handlingTime: {
-                "@type": "QuantitativeValue",
-                minValue: 0,
-                maxValue: 1,
-                unitCode: "DAY",
-              },
-              transitTime: {
-                "@type": "QuantitativeValue",
-                minValue: 0,
-                maxValue: 1,
-                unitCode: "DAY",
-              },
-            },
-          },
-          hasMerchantReturnPolicy: {
-            "@type": "MerchantReturnPolicy",
-            applicableCountry: "KW",
-            returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-            merchantReturnDays: 7,
-            returnMethod: "https://schema.org/ReturnByMail",
-            returnFees: "https://schema.org/ReturnShippingFees",
-          },
+          shippingDetails,
+          hasMerchantReturnPolicy,
         },
   };
 

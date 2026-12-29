@@ -210,7 +210,7 @@ export function PetTipsSlider({ tips, locale, autoPlayMs = 0 }: PetTipsSliderPro
 
                 <Link
                   href={tip.cta_href}
-                  className="mt-4 inline-flex min-h-[44px] w-fit items-center gap-1.5 text-sm font-bold text-blush-deep hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-deep"
+                  className="mt-4 inline-flex min-h-[44px] w-fit items-center gap-1.5 text-sm font-bold text-berry hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
                 >
                   <span>{ctaLabel}</span>
                   <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />

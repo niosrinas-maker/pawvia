@@ -166,7 +166,7 @@ export default function FullscreenLightbox({
             {productName}
           </h2>
           {activeSlide.label && (
-            <p className="text-xs font-semibold text-blush-deep">{activeSlide.label}</p>
+            <p className="text-xs font-semibold text-berry">{activeSlide.label}</p>
           )}
         </div>
 

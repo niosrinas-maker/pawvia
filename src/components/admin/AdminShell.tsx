@@ -62,7 +62,7 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
             <Link href="/admin">
               <PawviaWordmark size="sm" />
             </Link>
-            <span className="rounded-full bg-peach px-2.5 py-0.5 text-[11px] font-bold text-blush-deep">
+            <span className="rounded-full bg-peach px-2.5 py-0.5 text-[11px] font-bold text-berry">
               Admin
             </span>
           </div>
@@ -124,7 +124,7 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
         <header className="flex items-center justify-between border-b border-chocolate/10 bg-white px-4 py-3 print:hidden lg:hidden">
           <Link href="/admin" className="flex items-center gap-2">
             <PawviaWordmark size="sm" />
-            <span className="rounded-full bg-peach px-2 py-0.5 text-[10px] font-bold text-blush-deep">
+            <span className="rounded-full bg-peach px-2 py-0.5 text-[10px] font-bold text-berry">
               Admin
             </span>
           </Link>
@@ -163,7 +163,7 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
                 href={href}
                 className={cn(
                   "relative flex min-h-11 min-w-[68px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold",
-                  active ? "text-blush-deep" : "text-chocolate-soft",
+                  active ? "text-berry" : "text-chocolate-soft",
                 )}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />

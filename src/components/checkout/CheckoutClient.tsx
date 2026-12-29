@@ -745,56 +745,6 @@ export function CheckoutClient({
                 />
               </div>
             </div>
-            {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
-              <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
-            )}
-
-            {otpModalOpen && paymentMethod === "cod" && (
-              <div className="space-y-3 rounded-[16px] border border-blush-deep/30 bg-peach/45 p-4 text-start">
-                <p className="text-sm font-bold text-chocolate">{t("codOtpTitle")}</p>
-                <p className="text-xs text-chocolate-soft">
-                  {t("codOtpBody", {
-                    threshold: formatKWD(STORE_CONFIG.codOtpThresholdKwd, locale),
-                  })}
-                </p>
-                {otpDevHint && (
-                  <p className="rounded-[10px] bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-chocolate">
-                    {t("codOtpDevCode", { code: otpDevHint })}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-[160px] flex-1">
-                    <Input
-                      id="cod-otp-code"
-                      dir="ltr"
-                      maxLength={6}
-                      inputMode="numeric"
-                      label={t("codOtpCodeLabel")}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replaceAll(/\D/g, ""))}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="md"
-                    loading={otpBusy}
-                    onClick={() => void handleVerifyCodOtp()}
-                  >
-                    {t("codOtpVerify")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={otpBusy}
-                    onClick={() => void requestCodOtp(normalizeKuwaitPhoneInput(phone))}
-                  >
-                    {t("codOtpResend")}
-                  </Button>
-                </div>
-              </div>
-            )}
           </section>
 
           {/* 3. Delivery */}
@@ -910,9 +860,6 @@ export function CheckoutClient({
                   ))}
                 </Select>
               </div>
-            )}
-            {(paymentMethod === "knet" || paymentMethod === "apple_pay" || paymentMethod === "card") && (
-              <p className="text-xs text-chocolate-soft">{t("orderHoldNote")}</p>
             )}
           </section>
 
@@ -1131,7 +1078,7 @@ export function CheckoutClient({
                 </Button>
               </div>
               {appliedCoupon && (
-                <div className="mt-2 flex items-center justify-between gap-2 text-xs font-bold text-success">
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs font-bold text-[#2E6B3E]">
                   <span>{tCart("couponActive", { code: appliedCoupon.code })}</span>
                   <button
                     type="button"
@@ -1160,7 +1107,7 @@ export function CheckoutClient({
                 </div>
               )}
               {pricing.couponDiscountKwd > 0 && (
-                <div className="flex justify-between font-semibold text-success">
+                <div className="flex justify-between font-semibold text-[#2E6B3E]">
                   <span>
                     {tCart("couponSavings")} ({appliedCoupon?.code})
                   </span>
@@ -1179,7 +1126,7 @@ export function CheckoutClient({
                 </span>
               </div>
               {pricing.creditUsedKwd > 0 && (
-                <div className="flex justify-between font-semibold text-success">
+                <div className="flex justify-between font-semibold text-[#2E6B3E]">
                   <span>{t("creditApplied")}</span>
                   <span dir="ltr">-{formatKWD(pricing.creditUsedKwd, locale)}</span>
                 </div>

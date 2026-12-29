@@ -125,7 +125,7 @@ export default async function AdminDashboardPage() {
             <p className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
               Pending Orders
             </p>
-            <p className="mt-2 font-display text-2xl font-bold text-blush-deep">
+            <p className="mt-2 font-display text-2xl font-bold text-berry">
               {pendingOrders.length}
             </p>
           </div>
@@ -150,7 +150,7 @@ export default async function AdminDashboardPage() {
               </h2>
               <Link
                 href="/admin/orders"
-                className="inline-flex items-center gap-1 text-xs font-bold text-blush-deep hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-berry hover:underline"
               >
                 <span>View all</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -195,7 +195,7 @@ export default async function AdminDashboardPage() {
               </h2>
               <Link
                 href="/admin/products"
-                className="inline-flex items-center gap-1 text-xs font-bold text-blush-deep hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-berry hover:underline"
               >
                 <span>Products</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />

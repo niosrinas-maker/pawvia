@@ -21,7 +21,7 @@ export async function LegalPageView({
       <div className="mb-5 text-start">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-blush-deep hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-berry hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
           <span>{tNav("home")}</span>

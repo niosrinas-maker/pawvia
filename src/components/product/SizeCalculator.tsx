@@ -223,7 +223,7 @@ export function SizeCalculator({
                   <p className="font-display text-base font-bold text-chocolate">
                     {t("recommendedTitle", { size: result.recommendedSize })}
                   </p>
-                  <p className="text-xs font-semibold text-blush-deep">
+                  <p className="text-xs font-semibold text-berry">
                     {result.confidence === "high"
                       ? t("confidenceHigh")
                       : result.confidence === "weight_only"

@@ -20,7 +20,8 @@ export default defineConfig({
   webServer: {
     command: "npm run dev",
     url: "http://localhost:3000/en",
-    reuseExistingServer: true,
+    // Always start a fresh dev server in CI or when E2E_FRESH_SERVER=1 is set.
+    reuseExistingServer: !(process.env.CI || process.env.E2E_FRESH_SERVER === "1"),
     timeout: 120_000,
   },
 });

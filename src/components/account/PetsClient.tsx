@@ -275,7 +275,7 @@ export function PetsClient({
                 {pet.recommended_size && (
                   <Link
                     href={`/shop/clothing?pet=${pet.species}&size=${pet.recommended_size}`}
-                    className="mt-2 inline-block text-xs font-bold text-blush-deep hover:underline"
+                    className="mt-2 inline-block text-xs font-bold text-berry hover:underline"
                   >
                     {t("shopForPet", { name: pet.name })} →
                   </Link>

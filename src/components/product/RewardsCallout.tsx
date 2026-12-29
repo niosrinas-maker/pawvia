@@ -59,7 +59,7 @@ export function RewardsCallout({
           {t("rewardsBalanceLine", { balance: rewardBalancePoints })}
         </span>
       ) : (
-        <Link href="/account" className="font-bold text-blush-deep hover:underline">
+        <Link href="/account" className="font-bold text-berry hover:underline">
           {t("rewardsGuest", { points }).split(" ")[0]}
         </Link>
       )}

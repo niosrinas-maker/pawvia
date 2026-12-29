@@ -507,7 +507,7 @@ export function AccountClient({
                     <div>
                       <Link
                         href={`/orders/${encodeURIComponent(order.order_number)}?phone=${encodeURIComponent(order.phone)}`}
-                        className="font-display text-lg font-bold text-chocolate hover:text-blush-deep"
+                        className="font-display text-lg font-bold text-chocolate hover:text-berry"
                       >
                         {order.order_number}
                       </Link>

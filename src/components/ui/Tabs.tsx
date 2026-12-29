@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 export interface TabOption {
   id: string;
   label: string;
+  testId?: string;
 }
 
 export interface SegmentedControlProps {
@@ -43,10 +44,11 @@ export function SegmentedControl({
             type="button"
             role="tab"
             aria-selected={active}
+            data-testid={option.testId}
             onClick={() => onChange(option.id)}
             className={cn(
               "relative rounded-full px-4 py-2 text-sm font-semibold transition-colors cursor-pointer",
-              active ? "text-cream" : "text-chocolate hover:text-blush-deep",
+              active ? "text-cream" : "text-chocolate hover:text-berry",
             )}
           >
             {active && (

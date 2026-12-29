@@ -289,7 +289,7 @@ export function OrdersClient({ initialOrders }: { initialOrders: OrderRow[] }) {
             <div className="space-y-5 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-card print:border-none print:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-chocolate/10 pb-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-blush-deep">
+                  <p className="text-xs font-bold uppercase tracking-wider text-berry">
                     Pawvia Packing Slip & Order Detail
                   </p>
                   <h2 className="mt-1 flex flex-wrap items-center gap-2 font-display text-2xl font-bold text-chocolate">
@@ -382,7 +382,7 @@ export function OrdersClient({ initialOrders }: { initialOrders: OrderRow[] }) {
                       href={`https://maps.google.com/?q=${selectedOrder.map_lat},${selectedOrder.map_lng}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 font-bold text-blush-deep hover:underline print:hidden"
+                      className="mt-1 inline-flex items-center gap-1 font-bold text-berry hover:underline print:hidden"
                     >
                       <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Open Map Pin</span>

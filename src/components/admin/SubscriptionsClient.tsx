@@ -104,7 +104,7 @@ export function SubscriptionsClient({
           <p className="text-xs font-bold uppercase tracking-wider text-chocolate-soft">
             Due Next 7 Days
           </p>
-          <p className="mt-1 flex items-center gap-2 font-display text-3xl font-bold text-blush-deep">
+          <p className="mt-1 flex items-center gap-2 font-display text-3xl font-bold text-berry">
             <CalendarClock className="h-6 w-6" aria-hidden="true" />
             <span>{summary.upcoming_7_days_count}</span>
           </p>

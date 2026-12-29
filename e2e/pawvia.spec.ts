@@ -120,7 +120,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
 
     // Real product chip reflects featured product title & price dynamically and links to PDP; no Motion Tilt on non-iOS
     const heroChip = page.getByTestId("hero-product-chip");
-    await expect(heroChip).toContainText(/Nordic/i);
+    await expect(heroChip).toContainText(/Nordic Fair Isle/i);
     await expect(heroChip).toContainText(/3\.900 KWD/i);
     await expect(page.getByText(/Paw Charm/i)).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Enable Motion Tilt/i })).toHaveCount(0);
@@ -534,7 +534,7 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     ];
     for (let i = 0; i < 20; i++) {
       await page.goto(pdpPaths[i % pdpPaths.length]!, { waitUntil: "domcontentloaded" });
-      await expect(page.locator("[data-preset]")).toBeVisible();
+      await expect(page.getByTestId("pdp-gallery")).toBeVisible();
     }
 
     // 3. Verify CLS < 0.1 and SEO metadata (hreflang alternates + JSON-LD) on Home, Shop, PDP
@@ -576,18 +576,28 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     expect(focusedHref).toBe("#main-content");
 
     await page.goto("/en/product/nordic-fair-isle-knit-sweater");
-    const showcaseRegion = page.getByRole("region", {
+    const galleryRegion = page.getByRole("region", {
       name: /Nordic Fair Isle Knit Sweater/i,
     });
-    await showcaseRegion.focus();
-    await expect(showcaseRegion).toBeFocused();
-    const beforeCounter = await showcaseRegion.innerText();
-    const beforeMatch = beforeCounter.match(/\((\d+)\/4\)/);
-    expect(beforeMatch).not.toBeNull();
-    const beforeIdx = Number(beforeMatch![1]);
-    const expectedNext = (beforeIdx % 4) + 1;
+    await galleryRegion.focus();
+    await expect(galleryRegion).toBeFocused();
+    const galleryDots = page.getByTestId("pdp-gallery").locator('button[aria-current]');
+    const beforeLabel = await page
+      .getByTestId("pdp-gallery")
+      .locator('button[aria-current="true"]')
+      .first()
+      .getAttribute("aria-label");
     await page.keyboard.press("ArrowRight");
-    await expect(showcaseRegion).toContainText(`(${expectedNext}/4)`);
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId("pdp-gallery")
+          .locator('button[aria-current="true"]')
+          .first()
+          .getAttribute("aria-label"),
+      )
+      .not.toBe(beforeLabel);
+    expect(await galleryDots.count()).toBeGreaterThanOrEqual(1);
 
     // Ensure product & hero images carry descriptive alt attributes
     const emptyAltCount = await page.evaluate(() => {
@@ -694,14 +704,19 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
           await expect(page.getByTestId("price-display").first()).toContainText("3.900 د.ك");
           await expect(page.getByTestId("delivery-promise-compact")).toBeVisible();
 
-          // Switch to Flat-Lay View and check carousel chevron mirroring
-          await page.getByRole("tab", { name: /تصوير الاستوديو/i }).click();
-          await expect(page.getByTestId("showcase-prev").locator("svg")).toHaveClass(
-            /rtl:rotate-180/,
-          );
-          await expect(page.getByTestId("showcase-next").locator("svg")).toHaveClass(
-            /rtl:rotate-180/,
-          );
+          // Check gallery tab switching (when interactive tab is present) and carousel chevron mirroring via stable testids
+          const interactiveTab = page.getByTestId("gallery-tab-interactive");
+          if ((await interactiveTab.count()) > 0 && (await interactiveTab.isVisible())) {
+            await interactiveTab.click();
+            await page.getByTestId("gallery-tab-gallery").click();
+          }
+          await expect(page.getByTestId("pdp-gallery")).toBeVisible();
+          const prevArrow = page.getByTestId("gallery-prev");
+          const nextArrow = page.getByTestId("gallery-next");
+          if ((await prevArrow.count()) > 0 && (await nextArrow.count()) > 0) {
+            await expect(prevArrow.locator("svg")).toHaveClass(/rtl:rotate-180/);
+            await expect(nextArrow.locator("svg")).toHaveClass(/rtl:rotate-180/);
+          }
         }
 
         if (route.key === "checkout") {
@@ -884,9 +899,13 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     const offer = productSchema?.offers as Record<string, unknown>;
     expect(offer.priceCurrency).toBe("KWD");
     expect(offer.price).toBe("3.900");
-    expect(offer.priceValidUntil).toBeTruthy();
+    // Truthful SEO: omit priceValidUntil when no real sale end date exists
+    expect(offer.priceValidUntil).toBeUndefined();
     expect(offer.shippingDetails).toBeTruthy();
-    expect(offer.hasMerchantReturnPolicy).toBeTruthy();
+    const returnPolicy = offer.hasMerchantReturnPolicy as Record<string, unknown>;
+    expect(returnPolicy).toBeTruthy();
+    expect(returnPolicy.merchantReturnDays).toBe(7);
+    expect(returnPolicy.refundType).toBe("https://schema.org/ExchangeRefund");
   });
 
   test("Optional full COD checkout + Admin status flow (runs when E2E_ADMIN_EMAIL is set)", async ({

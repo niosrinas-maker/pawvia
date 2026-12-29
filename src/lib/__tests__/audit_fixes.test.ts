@@ -61,7 +61,7 @@ describe("Audit fixes verification", () => {
     expect(counts.pets.cat).toBe(0);
   });
 
-  it("buildProductJsonLd includes shippingDetails, merchant returns, and priceValidUntil on AggregateOffer", () => {
+  it("buildProductJsonLd includes real store_settings shippingDetails, exchange-only return policy, and omits fabricated priceValidUntil", () => {
     const multiPriceProduct = structuredClone(DEMO_PRODUCTS[0]!);
     multiPriceProduct.product_variants = [
       { ...multiPriceProduct.product_variants[0]!, price_kwd: 5.0, sale_price_kwd: 3.9 },
@@ -75,14 +75,33 @@ describe("Audit fixes verification", () => {
       images: ["/demo/crops/nordic-front.webp"],
       reviews: [],
       ratingSummary: null,
+      storeSettings: {
+        delivery: { standard_fee_kwd: 2.25, free_threshold_kwd: 20.0 },
+        express: {
+          enabled: true,
+          fee_kwd: 3.0,
+          cutoff_time: "17:00",
+          service_hours: "09:00-21:00",
+          area_slugs: [],
+          promise_minutes: null,
+        },
+        rewards: { enabled: false, points_per_kwd: 1, kwd_per_100_points: 1 },
+        subscription: { enabled: false, intervals: [2, 4, 6], default_discount_percent: 10 },
+        sizing: { bed_clearance_cm: 15 },
+      },
     });
 
     const offers = productJsonLd.offers as Record<string, unknown>;
     expect(offers["@type"]).toBe("AggregateOffer");
     expect(offers.lowPrice).toBe("3.900");
     expect(offers.highPrice).toBe("6.200");
-    expect(offers.priceValidUntil).toBeTruthy();
-    expect(offers.shippingDetails).toBeTruthy();
-    expect(offers.hasMerchantReturnPolicy).toBeTruthy();
+    expect(offers.priceValidUntil).toBeUndefined();
+    const shipping = offers.shippingDetails as {
+      shippingRate: { value: string; currency: string };
+    };
+    expect(shipping.shippingRate.value).toBe("2.250");
+    const policy = offers.hasMerchantReturnPolicy as Record<string, unknown>;
+    expect(policy.refundType).toBe("https://schema.org/ExchangeRefund");
+    expect(policy.merchantReturnDays).toBe(7);
   });
 });

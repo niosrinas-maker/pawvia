@@ -123,7 +123,7 @@ export default async function OrderConfirmationPage({
               <h1 className="font-display text-2xl font-bold text-chocolate sm:text-3xl">
                 {t("confirmTitle")}
               </h1>
-              <p className="mt-1 text-sm font-bold text-blush-deep">{order.order_number}</p>
+              <p className="mt-1 text-sm font-bold text-berry">{order.order_number}</p>
             </div>
           </div>
 

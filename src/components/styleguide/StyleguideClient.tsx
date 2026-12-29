@@ -70,7 +70,7 @@ export function StyleguideClient({ locale }: { locale: AppLocale | string }) {
             </div>
           ))}
         </div>
-        <p className="mt-5 font-script text-xl text-blush-deep">{tCommon("tagline")}</p>
+        <p className="mt-5 font-script text-xl text-berry">{tCommon("tagline")}</p>
       </section>
 
       {/* Buttons & Chips */}

@@ -192,6 +192,7 @@ export default async function ProductDetailPage({
     images: productImages,
     reviews,
     ratingSummary,
+    storeSettings,
   });
 
   return (

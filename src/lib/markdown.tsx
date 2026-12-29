@@ -41,7 +41,7 @@ function renderInline(text: string): ReactNode[] {
             <Link
               key={`l-${keyIdx++}`}
               href={href}
-              className="font-bold text-blush-deep underline underline-offset-2 hover:text-chocolate"
+              className="font-bold text-berry underline underline-offset-2 hover:text-chocolate"
             >
               {label}
             </Link>,
@@ -53,7 +53,7 @@ function renderInline(text: string): ReactNode[] {
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-bold text-blush-deep underline underline-offset-2 hover:text-chocolate"
+              className="font-bold text-berry underline underline-offset-2 hover:text-chocolate"
             >
               {label}
             </a>,
