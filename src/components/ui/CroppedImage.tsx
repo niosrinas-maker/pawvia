@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { CSSProperties } from "react";
+import type { CSSProperties, SyntheticEvent } from "react";
 import { isPlaceholderImageEntry, resolveImageCrop, resolveImageUrl } from "@/lib/images";
 import type { ImageEntry } from "@/types/db";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,7 @@ interface CroppedImageProps {
   loading?: "eager" | "lazy";
   fetchPriority?: "high" | "low" | "auto";
   sizes?: string;
+  onImageLoad?: (img: HTMLImageElement) => void;
 }
 
 /**
@@ -31,11 +32,15 @@ export function CroppedImage({
   loading,
   fetchPriority,
   sizes = "(max-width: 640px) 80vw, (max-width: 1024px) 44vw, 33vw",
+  onImageLoad,
 }: CroppedImageProps) {
   const url = resolveImageUrl(entry);
   const crop = resolveImageCrop(entry);
   // Next.js 16: never combine `preload={true}` with the `loading` prop.
   const imgLoadingProps = preload ? { preload: true } : loading ? { loading } : {};
+  const handleLoad = onImageLoad
+    ? (e: SyntheticEvent<HTMLImageElement>) => onImageLoad(e.currentTarget)
+    : undefined;
 
   if (!crop) {
     return (
@@ -47,6 +52,7 @@ export function CroppedImage({
           sizes={sizes}
           {...imgLoadingProps}
           fetchPriority={fetchPriority}
+          onLoad={handleLoad}
           className={cn("object-cover", imgClassName)}
         />
       </div>
@@ -75,6 +81,7 @@ export function CroppedImage({
         sizes={sizes}
         {...imgLoadingProps}
         fetchPriority={fetchPriority}
+        onLoad={handleLoad}
         style={style}
         className={imgClassName}
       />

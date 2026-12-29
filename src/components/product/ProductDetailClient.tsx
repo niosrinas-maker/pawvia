@@ -418,7 +418,7 @@ export function ProductDetailClient({
 
       {/* Main 2-Column Split: Gallery Start Side + Sticky Buy Box End Side */}
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
-        <div className="space-y-6 lg:col-span-6">
+        <div className="relative z-30 space-y-6 lg:col-span-6">
           <ProductGallery
             product={hydratedProduct}
             locale={locale}

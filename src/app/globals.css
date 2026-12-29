@@ -554,3 +554,98 @@ html[data-intro="play"][data-intro-skip="true"] .intro-skip-btn {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================================
+ * PDP Magnifier Zoom & Fullscreen Lightbox (semantic tokens, GPU vars)
+ * ============================================================================ */
+
+.pdp-zoom-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 15;
+  width: var(--lens-w, 0px);
+  height: var(--lens-h, 0px);
+  transform: translate3d(var(--lens-x, 0px), var(--lens-y, 0px), 0);
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--espresso) 35%, transparent);
+  background-color: color-mix(in srgb, var(--cream) 22%, transparent);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--espresso) 28%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 6px 6px;
+  box-shadow: var(--shadow-soft);
+  transition: opacity 140ms ease-out;
+}
+
+.pdp-zoom-wrapper[data-zooming="true"][data-zoom-mode="flyout"] .pdp-zoom-lens {
+  opacity: 1;
+  will-change: transform;
+}
+
+.pdp-zoom-flyout {
+  position: absolute;
+  top: 0;
+  z-index: 40;
+  width: var(--flyout-w, 0px);
+  height: var(--flyout-h, 0px);
+  pointer-events: none;
+  opacity: 0;
+  border-radius: var(--radius-card);
+  border: 1px solid color-mix(in srgb, var(--espresso) 14%, transparent);
+  background-color: var(--white);
+  background-repeat: no-repeat;
+  background-image: var(--zoom-bg-image, none);
+  background-size: var(--zoom-bg-size, auto);
+  background-position: var(--zoom-bg-pos, 0px 0px);
+  box-shadow: var(--shadow-elevated);
+  transition: opacity 140ms ease-out;
+}
+
+.pdp-zoom-wrapper[data-zooming="true"][data-zoom-mode="flyout"] .pdp-zoom-flyout {
+  opacity: 1;
+  will-change: background-position;
+}
+
+.pdp-zoom-inframe {
+  position: absolute;
+  top: var(--inframe-y, 0px);
+  left: var(--inframe-x, 0px);
+  z-index: 16;
+  width: var(--inframe-w, 100%);
+  height: var(--inframe-h, 100%);
+  pointer-events: none;
+  opacity: 0;
+  background-color: var(--white);
+  background-repeat: no-repeat;
+  background-image: var(--zoom-bg-image, none);
+  background-size: var(--zoom-bg-size, auto);
+  background-position: var(--zoom-bg-pos, 0px 0px);
+  transition: opacity 140ms ease-out;
+}
+
+.pdp-zoom-wrapper[data-zooming="true"][data-zoom-mode="in_frame"] .pdp-zoom-inframe {
+  opacity: 1;
+  will-change: background-position;
+}
+
+.pdp-zoom-hint {
+  transition: opacity 140ms ease-out;
+}
+
+.pdp-zoom-wrapper[data-zooming="true"] .pdp-zoom-hint {
+  opacity: 0;
+}
+
+.pdp-lightbox-surface {
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+
+.pdp-lightbox-stage {
+  transform: translate3d(var(--lb-pan-x, 0px), var(--lb-pan-y, 0px), 0) scale(var(--lb-scale, 1));
+  transform-origin: center center;
+}
