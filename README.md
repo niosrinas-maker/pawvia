@@ -143,3 +143,16 @@ npm run test:unit
 npm run test:e2e
 npm run build
 ```
+
+### Running Live-Admin Playwright E2E Tests (Staging Only)
+
+> **Never point E2E admin credentials at your production Supabase project.** Always use a separate **staging** Supabase project seeded with migrations `0001`–`0016` and an admin user (`app_metadata.role = "admin"`).
+
+```powershell
+$env:E2E_ADMIN_EMAIL="staging-admin@example.com"
+$env:E2E_ADMIN_PASSWORD="your-staging-password"
+$env:E2E_FRESH_SERVER="1"
+npm run test:e2e
+```
+
+When set, Playwright enables the authenticated admin E2E flows (including `/admin/orders`, `/admin/products/new`, `/admin/products/[id]` SSR smoke checks, bulk CSV import, bulk photo import, and export/undo).

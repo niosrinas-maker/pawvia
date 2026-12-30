@@ -941,6 +941,19 @@ test.describe("Pawvia Storefront & Checkout E2E", () => {
     await page.getByRole("button", { name: /Sign In to Admin/i }).click();
     await page.goto("/admin/orders");
     await expect(page.getByText(/Playwright Test/i).first()).toBeVisible();
+
+    // Smoke-check /admin/products/new & /admin/products/[id] SSR render without intl errors
+    const newProdRes = await page.goto("/admin/products/new");
+    expect(newProdRes?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: /Create Product/i })).toBeVisible();
+    await expect(page.getByText(/Live Storefront Preview/i)).toBeVisible();
+
+    const editProdRes = await page.goto("/admin/products/11111111-1111-4111-8111-111111111109");
+    if (editProdRes && editProdRes.status() !== 404) {
+      expect(editProdRes.status()).toBe(200);
+      await expect(page.getByRole("button", { name: /Save Product/i })).toBeVisible();
+      await expect(page.getByText(/Live Storefront Preview/i)).toBeVisible();
+    }
   });
 
   test("V2 Prompt A (A1 Intro, A2 InfoMarquee, A3 PortalZoom): EN/AR responsive 360/390/768/1280, CLS=0, reduced-motion, no-JS & 4x CPU", async ({

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Metadata } from "next";
 import { Fredoka, Nunito } from "next/font/google";
+import { AdminIntlProvider } from "@/components/admin/AdminIntlProvider";
 import { ToastViewport } from "@/components/ui/Toast";
 import "@/app/globals.css";
 
@@ -39,7 +40,7 @@ export default function AdminRootLayout({ children }: { children: ReactNode }) {
       style={fontVars}
     >
       <body className="min-h-screen bg-cream text-chocolate antialiased">
-        {children}
+        <AdminIntlProvider>{children}</AdminIntlProvider>
         <ToastViewport />
       </body>
     </html>
