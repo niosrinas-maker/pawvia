@@ -364,4 +364,35 @@ describe("Admin Bulk Import & Paste JSON UI Integration", () => {
     jsonRender.unmount();
     expect(document.body.style.overflow).toBe("auto");
   });
+
+  it("renders the real unmocked AnimationStudioPanel inside AdminIntlProvider without missing-intl errors", async () => {
+    const { AdminIntlProvider } = await import("@/components/admin/AdminIntlProvider");
+    const { DEMO_PRODUCTS } = await import("@/lib/demo-data");
+    const actualStudio = await vi.importActual<
+      typeof import("@/components/admin/AnimationStudioPanel")
+    >("@/components/admin/AnimationStudioPanel");
+    const product = DEMO_PRODUCTS[0]!;
+
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(null);
+    try {
+      render(
+        React.createElement(
+          AdminIntlProvider,
+          null,
+          React.createElement(actualStudio.AnimationStudioPanel, {
+            product,
+            config: product.animation_config,
+            onChange: vi.fn(),
+          }),
+        ),
+      );
+
+      expect(screen.getByText("Live Storefront Preview")).toBeTruthy();
+      expect(screen.getByText("Animation Preset")).toBeTruthy();
+    } finally {
+      getContextSpy.mockRestore();
+    }
+  });
 });
