@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthorizedAdminClient } from "@/lib/supabase/admin-api";
@@ -35,6 +36,7 @@ export async function PATCH(request: NextRequest) {
     .eq("id", parsed.data.id);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ ok: true });
 }
 
@@ -47,5 +49,6 @@ export async function DELETE(request: NextRequest) {
 
   const { error } = await auth.supabase.from("reviews").delete().eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ ok: true });
 }

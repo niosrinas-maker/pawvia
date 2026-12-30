@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/settings-defaults";
 import { SEEDED_BREEDS } from "@/lib/size-finder-breeds";
@@ -89,9 +90,9 @@ const getCachedStoreSettings = unstable_cache(
   { revalidate: 300, tags: ["store-settings", "catalog-counts"] },
 );
 
-export async function getStoreSettings(): Promise<StoreSettingsBundle> {
+export const getStoreSettings = cache(async (): Promise<StoreSettingsBundle> => {
   return getCachedStoreSettings();
-}
+});
 
 async function fetchBreedsUncached(species?: "dog" | "cat"): Promise<BreedRow[]> {
   const fallback = species
@@ -122,6 +123,6 @@ const getCachedBreeds = unstable_cache(
   { revalidate: 300, tags: ["store-settings"] },
 );
 
-export async function getBreeds(species?: "dog" | "cat"): Promise<BreedRow[]> {
+export const getBreeds = cache(async (species?: "dog" | "cat"): Promise<BreedRow[]> => {
   return getCachedBreeds(species ?? "all");
-}
+});

@@ -6,7 +6,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { resolveImageUrl } from "@/lib/images";
 import { isLivePaymentConfigured } from "@/lib/payments";
 import { buildProductJsonLd, buildStoreMetadata, serializeJsonLd } from "@/lib/seo";
-import { getProductBySlug } from "@/lib/supabase/catalog";
+import { getProductBySlug, getProductMetadataBySlug } from "@/lib/supabase/catalog";
 import { getProductRatingSummaries } from "@/lib/supabase/ratings";
 import { createPublicServerClient, createSessionServerClient } from "@/lib/supabase/server";
 import { getBreeds, getStoreSettings } from "@/lib/supabase/settings";
@@ -36,7 +36,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
   const { locale, slug } = await params;
-  const { product } = await getProductBySlug(slug);
+  const { product } = await getProductMetadataBySlug(slug);
   if (!product) {
     return buildStoreMetadata({
       locale,
@@ -89,81 +89,127 @@ export default async function ProductDetailPage({
   const colorParam = typeof sp.color === "string" ? sp.color : Array.isArray(sp.color) ? sp.color[0] : undefined;
   const sizeParam = typeof sp.size === "string" ? sp.size : Array.isArray(sp.size) ? sp.size[0] : undefined;
 
-  const [{ product, bundlePartners, relatedProducts }, tNav, storeSettings, breeds] =
+  const [meta, tNav, storeSettings, breeds] = await Promise.all([
+    getProductMetadataBySlug(slug),
+    getTranslations({ locale, namespace: "nav" }),
+    getStoreSettings(),
+    getBreeds(),
+  ]);
+
+  if (!meta.product) {
+    notFound();
+  }
+
+  const baseProduct = meta.product;
+
+  // Run live effective stock RPC, cached approved reviews, optional rating fallback,
+  // and signed-in personalization concurrently instead of sequentially.
+  const loadSignedInContext = async (): Promise<{
+    isSignedIn: boolean;
+    rewardBalancePoints: number;
+    pets: Array<Pick<PetProfileRow, "name" | "species" | "recommended_size">>;
+  }> => {
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore.getAll().some((c) => c.name.startsWith("sb-"));
+    if (!hasAuthCookie) {
+      return { isSignedIn: false, rewardBalancePoints: 0, pets: [] };
+    }
+
+    const sessionSb = await createSessionServerClient();
+    if (!sessionSb) {
+      return { isSignedIn: false, rewardBalancePoints: 0, pets: [] };
+    }
+
+    const {
+      data: { user },
+    } = await sessionSb.auth.getUser();
+    if (!user) {
+      return { isSignedIn: false, rewardBalancePoints: 0, pets: [] };
+    }
+
+    const fetchBalance = async (): Promise<number> => {
+      if (!storeSettings.rewards.enabled) return 0;
+      try {
+        const { data: balData } = await sessionSb
+          .from("my_reward_balance")
+          .select("balance_points")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        return balData && typeof balData.balance_points === "number"
+          ? balData.balance_points
+          : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const fetchPets = async (): Promise<
+      Array<Pick<PetProfileRow, "name" | "species" | "recommended_size">>
+    > => {
+      if (baseProduct.category !== "clothing") return [];
+      const { data: petsData } = await sessionSb
+        .from("pet_profiles")
+        .select("name, species, recommended_size")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+
+      return (petsData ?? []) as unknown as Array<
+        Pick<PetProfileRow, "name" | "species" | "recommended_size">
+      >;
+    };
+
+    const [rewardBalancePoints, pets] = await Promise.all([
+      fetchBalance(),
+      fetchPets(),
+    ]);
+    return { isSignedIn: true, rewardBalancePoints, pets };
+  };
+
+  // Avoid redundant product_rating_summary round-trip when attachRatingSummaries already
+  // checked Supabase and returned null (meaning zero approved reviews).
+  const loadRatingMap = () => {
+    if (meta.source !== "supabase") {
+      return Promise.resolve<Record<string, { product_id: string; avg_rating: number; review_count: number }>>(
+        baseProduct.rating_summary ? { [baseProduct.id]: baseProduct.rating_summary } : {},
+      );
+    }
+    if (baseProduct.rating_summary !== undefined) {
+      return Promise.resolve<Record<string, { product_id: string; avg_rating: number; review_count: number }>>(
+        baseProduct.rating_summary ? { [baseProduct.id]: baseProduct.rating_summary } : {},
+      );
+    }
+    return getProductRatingSummaries([baseProduct.id]);
+  };
+
+  const [{ product, bundlePartners, relatedProducts }, reviews, ratingMap, userCtx] =
     await Promise.all([
       getProductBySlug(slug),
-      getTranslations({ locale, namespace: "nav" }),
-      getStoreSettings(),
-      getBreeds(),
+      getCachedApprovedReviews(baseProduct.id),
+      loadRatingMap(),
+      loadSignedInContext(),
     ]);
 
   if (!product) {
     notFound();
   }
 
-  const reviews = await getCachedApprovedReviews(product.id);
-  let isSignedIn = false;
-  let rewardBalancePoints = 0;
-  let matchedPet: { name: string; recommendedSize: ProductSize; species: PetType } | null = null;
-
-  const cookieStore = await cookies();
-  const hasAuthCookie = cookieStore.getAll().some((c) => c.name.startsWith("sb-"));
-
-  if (hasAuthCookie) {
-    const sessionSb = await createSessionServerClient();
-    if (sessionSb) {
-      const {
-        data: { user },
-      } = await sessionSb.auth.getUser();
-      isSignedIn = Boolean(user);
-      if (user) {
-        if (storeSettings.rewards.enabled) {
-          try {
-            const { data: balData } = await sessionSb
-              .from("my_reward_balance")
-              .select("balance_points")
-              .eq("user_id", user.id)
-              .maybeSingle();
-            if (balData && typeof balData.balance_points === "number") {
-              rewardBalancePoints = balData.balance_points;
-            }
-          } catch {
-            // Gracefully ignore before 0013 migration runs
-          }
+  const { isSignedIn, rewardBalancePoints, pets } = userCtx;
+  const matchedPetRow = pets.find(
+    (pet) =>
+      pet.recommended_size &&
+      product.pet_types.includes(pet.species) &&
+      (product.product_variants ?? []).some(
+        (v) => v.size === pet.recommended_size && v.stock_qty > 0,
+      ),
+  );
+  const matchedPet: { name: string; recommendedSize: ProductSize; species: PetType } | null =
+    matchedPetRow && matchedPetRow.recommended_size
+      ? {
+          name: matchedPetRow.name,
+          recommendedSize: matchedPetRow.recommended_size,
+          species: matchedPetRow.species,
         }
-        if (product.category === "clothing") {
-          const { data: petsData } = await sessionSb
-            .from("pet_profiles")
-            .select("name, species, recommended_size")
-            .eq("user_id", user.id)
-            .order("created_at", { ascending: true });
-
-          const pets = (petsData ?? []) as unknown as Array<
-            Pick<PetProfileRow, "name" | "species" | "recommended_size">
-          >;
-          const match = pets.find(
-            (pet) =>
-              pet.recommended_size &&
-              product.pet_types.includes(pet.species) &&
-              (product.product_variants ?? []).some(
-                (v) => v.size === pet.recommended_size && v.stock_qty > 0,
-              ),
-          );
-          if (match && match.recommended_size) {
-            matchedPet = {
-              name: match.name,
-              recommendedSize: match.recommended_size,
-              species: match.species,
-            };
-          }
-        }
-      }
-    }
-  }
-
-  const ratingMap = product.rating_summary
-    ? { [product.id]: product.rating_summary }
-    : await getProductRatingSummaries([product.id]);
+      : null;
   const ratingSummary =
     product.rating_summary ??
     ratingMap[product.id] ??

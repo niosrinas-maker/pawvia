@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
@@ -76,7 +77,7 @@ const getCachedCountsByDemoFlag = unstable_cache(
 /**
  * Cached active product counts per category and pet type, respecting NEXT_PUBLIC_SHOW_DEMO.
  */
-export async function getActiveCatalogCounts(): Promise<ActiveCatalogCounts> {
+export const getActiveCatalogCounts = cache(async (): Promise<ActiveCatalogCounts> => {
   const showDemo = shouldShowDemoContent();
   return getCachedCountsByDemoFlag(showDemo);
-}
+});
