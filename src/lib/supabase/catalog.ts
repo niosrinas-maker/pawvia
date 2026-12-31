@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { DEMO_PRODUCTS } from "@/lib/demo-data";
 import { filterLaunchProducts } from "@/lib/demo-filter";
@@ -384,25 +385,47 @@ const getCachedProductBySlug = unstable_cache(
   { revalidate: 60, tags: ["catalog-counts"] },
 );
 
-export async function getProductBySlug(
-  slug: string,
-): Promise<{
-  product: ProductWithVariants | null;
-  bundlePartners: ProductWithVariants[];
-  relatedProducts: ProductWithVariants[];
-  source: "supabase" | "demo";
-}> {
-  const cached = await getCachedProductBySlug(slug, shouldShowDemoContent());
-  if (cached.source !== "supabase" || !cached.product) {
-    return cached;
-  }
+/**
+ * In-request deduplicated product metadata loader (NO live stock RPC).
+ * Safe for generateMetadata() and as the shared base for ProductDetailPage.
+ * Never caches customer-specific data.
+ */
+export const getProductMetadataBySlug = cache(
+  async (
+    slug: string,
+  ): Promise<{
+    product: ProductWithVariants | null;
+    bundlePartners: ProductWithVariants[];
+    relatedProducts: ProductWithVariants[];
+    source: "supabase" | "demo";
+  }> => getCachedProductBySlug(slug, shouldShowDemoContent()),
+);
 
-  const combined = [cached.product, ...cached.bundlePartners, ...cached.relatedProducts];
-  const reconciled = await reconcileExpiredHoldsOnProducts(combined);
-  return {
-    product: reconciled[0] ?? cached.product,
-    bundlePartners: reconciled.slice(1, 1 + cached.bundlePartners.length),
-    relatedProducts: reconciled.slice(1 + cached.bundlePartners.length),
-    source: cached.source,
-  };
-}
+/**
+ * Full PDP loader overlaying live effective variant stock (ignoring expired holds).
+ * Wrapped in React.cache() so duplicate calls within a single request share one RPC.
+ */
+export const getProductBySlug = cache(
+  async (
+    slug: string,
+  ): Promise<{
+    product: ProductWithVariants | null;
+    bundlePartners: ProductWithVariants[];
+    relatedProducts: ProductWithVariants[];
+    source: "supabase" | "demo";
+  }> => {
+    const cached = await getProductMetadataBySlug(slug);
+    if (cached.source !== "supabase" || !cached.product) {
+      return cached;
+    }
+
+    const combined = [cached.product, ...cached.bundlePartners, ...cached.relatedProducts];
+    const reconciled = await reconcileExpiredHoldsOnProducts(combined);
+    return {
+      product: reconciled[0] ?? cached.product,
+      bundlePartners: reconciled.slice(1, 1 + cached.bundlePartners.length),
+      relatedProducts: reconciled.slice(1 + cached.bundlePartners.length),
+      source: cached.source,
+    };
+  },
+);

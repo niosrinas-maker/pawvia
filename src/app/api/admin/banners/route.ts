@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { bannerFormSchema } from "@/lib/admin/schemas";
@@ -57,6 +58,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ banner: data });
 }
 
@@ -80,6 +82,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ ok: true });
 }
 
@@ -97,5 +100,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  revalidateTag("catalog-counts", "max");
   return NextResponse.json({ ok: true });
 }

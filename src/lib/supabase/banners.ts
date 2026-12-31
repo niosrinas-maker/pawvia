@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { BannerPlacement, BannerRow } from "@/types/db";
@@ -36,6 +37,6 @@ const getCachedBanner = unstable_cache(
   { revalidate: 60, tags: ["catalog-counts"] },
 );
 
-export async function getActiveBanner(placement: BannerPlacement): Promise<BannerRow | null> {
+export const getActiveBanner = cache(async (placement: BannerPlacement): Promise<BannerRow | null> => {
   return getCachedBanner(placement);
-}
+});
