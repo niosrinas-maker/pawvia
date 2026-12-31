@@ -235,37 +235,61 @@ export async function DELETE(
 
   const variantIds = (productRow.product_variants ?? []).map((v) => v.id).filter(Boolean);
 
-  // Check orders.items and subscriptions.items JSONB references (fail closed on query errors)
+  // Check orders.items and subscriptions.items JSONB references (fail closed on query errors).
+  // Pass JSON strings to .contains() so postgrest-js v2 emits `cs.[{"product_id":"..."}]`
+  // instead of `cs.{[object Object]}`. Avoid `head: true` so PostgREST returns JSON error bodies.
+  const productFilter = JSON.stringify([{ product_id: id }]);
+  const variantFilters = variantIds.map((vid) => JSON.stringify([{ variant_id: vid }]));
+
   const orderChecks = await Promise.all([
     auth.supabase
       .from("orders")
-      .select("id", { count: "exact", head: true })
-      .contains("items", [{ product_id: id }]),
-    ...variantIds.map((vid) =>
+      .select("id", { count: "exact" })
+      .contains("items", productFilter)
+      .limit(1)
+      .then((res) => ({ table: "orders", filter: "product_id", ...res })),
+    ...variantFilters.map((filter) =>
       auth.supabase
         .from("orders")
-        .select("id", { count: "exact", head: true })
-        .contains("items", [{ variant_id: vid }]),
+        .select("id", { count: "exact" })
+        .contains("items", filter)
+        .limit(1)
+        .then((res) => ({ table: "orders", filter: "variant_id", ...res })),
     ),
   ]);
   const subChecks = await Promise.all([
     auth.supabase
       .from("subscriptions")
-      .select("id", { count: "exact", head: true })
-      .contains("items", [{ product_id: id }]),
-    ...variantIds.map((vid) =>
+      .select("id", { count: "exact" })
+      .contains("items", productFilter)
+      .limit(1)
+      .then((res) => ({ table: "subscriptions", filter: "product_id", ...res })),
+    ...variantFilters.map((filter) =>
       auth.supabase
         .from("subscriptions")
-        .select("id", { count: "exact", head: true })
-        .contains("items", [{ variant_id: vid }]),
+        .select("id", { count: "exact" })
+        .contains("items", filter)
+        .limit(1)
+        .then((res) => ({ table: "subscriptions", filter: "variant_id", ...res })),
     ),
   ]);
 
-  const refError =
-    orderChecks.find((r) => r.error)?.error ?? subChecks.find((r) => r.error)?.error;
-  if (refError) {
+  const failedCheck = [...orderChecks, ...subChecks].find((r) => r.error);
+  if (failedCheck?.error) {
+    const refError = failedCheck.error;
+    const detail =
+      refError.message || refError.code || refError.details || "Unknown database error";
+    console.error("[admin/products/delete] reference check failed", {
+      table: failedCheck.table,
+      filter: failedCheck.filter,
+      productId: id,
+      code: refError.code,
+      message: refError.message,
+      details: refError.details,
+      hint: refError.hint,
+    });
     return NextResponse.json(
-      { error: `Could not verify order history before deletion: ${refError.message}` },
+      { error: `Could not verify order history before deletion: ${detail}` },
       { status: 500 },
     );
   }

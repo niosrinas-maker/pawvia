@@ -153,7 +153,7 @@ describe("QA Polish Prompt A — admin product count consistency", () => {
 });
 
 describe("DELETE /api/admin/products/[id]?permanent=true — atomic guard", () => {
-  it("deletes directly from products with is_active=false (no partial pre-deletes) and returns 409 if raced", async () => {
+  it("serializes JSONB .contains() filters as strings, avoids head:true, deletes atomically with is_active=false, and returns 409 if raced", async () => {
     const { DELETE } = await import("@/app/api/admin/products/[id]/route");
 
     const buildDeleteChain = (deletedRow: { id: string } | null) => {
@@ -167,8 +167,20 @@ describe("DELETE /api/admin/products/[id]?permanent=true — atomic guard", () =
       return chain;
     };
 
-    const runScenario = async (deletedRow: { id: string } | null) => {
+    const runScenario = async (
+      deletedRow: { id: string } | null,
+      refQueryResult: {
+        table: "orders" | "subscriptions";
+        error: { message: string; code?: string; details?: string; hint?: string };
+      } | null = null,
+    ) => {
       const deletedTables: string[] = [];
+      const refCalls: Array<{
+        table: string;
+        selectArgs: unknown[];
+        containsArgs: unknown[];
+        limitArg: unknown;
+      }> = [];
       const deleteChain = buildDeleteChain(deletedRow);
       const storageList = vi.fn().mockResolvedValue({ data: [] });
 
@@ -196,8 +208,20 @@ describe("DELETE /api/admin/products/[id]?permanent=true — atomic guard", () =
           }
           if (table === "orders" || table === "subscriptions") {
             return {
-              select: () => ({
-                contains: vi.fn().mockResolvedValue({ count: 0, error: null }),
+              select: (...selectArgs: unknown[]) => ({
+                contains: (...containsArgs: unknown[]) => ({
+                  limit: (limitArg: unknown) => {
+                    refCalls.push({ table, selectArgs, containsArgs, limitArg });
+                    if (refQueryResult && refQueryResult.table === table) {
+                      return Promise.resolve({
+                        data: null,
+                        count: null,
+                        error: refQueryResult.error,
+                      });
+                    }
+                    return Promise.resolve({ data: [], count: 0, error: null });
+                  },
+                }),
               }),
             };
           }
@@ -224,10 +248,11 @@ describe("DELETE /api/admin/products/[id]?permanent=true — atomic guard", () =
         { method: "DELETE" },
       );
       const res = await DELETE(req, { params: Promise.resolve({ id: "draft-1" }) });
-      return { res, deletedTables, deleteChain, storageList };
+      const body = (await res.json()) as { error?: string };
+      return { res, body, deletedTables, deleteChain, storageList, refCalls };
     };
 
-    // Happy path: single atomic DELETE on products with .eq("id", ...).eq("is_active", false)
+    // Happy path: JSON string filters, no head:true, limit(1), single atomic DELETE on products
     const ok = await runScenario({ id: "draft-1" });
     expect(ok.res.status).toBe(200);
     expect(ok.deletedTables).toEqual(["products"]);
@@ -235,10 +260,51 @@ describe("DELETE /api/admin/products/[id]?permanent=true — atomic guard", () =
     expect(ok.deleteChain.eq).toHaveBeenCalledWith("is_active", false);
     expect(ok.storageList).toHaveBeenCalled();
 
+    expect(ok.refCalls).toHaveLength(4);
+    for (const call of ok.refCalls) {
+      expect(call.selectArgs).toEqual(["id", { count: "exact" }]);
+      expect(call.limitArg).toBe(1);
+      expect(call.containsArgs[0]).toBe("items");
+      expect(typeof call.containsArgs[1]).toBe("string");
+      expect(() => JSON.parse(call.containsArgs[1] as string)).not.toThrow();
+      const parsed = JSON.parse(call.containsArgs[1] as string) as Array<Record<string, string>>;
+      expect(Array.isArray(parsed)).toBe(true);
+      expect(parsed).toHaveLength(1);
+    }
+
     // Concurrent activation race: maybeSingle returns null -> 409 and no storage cleanup
     const raced = await runScenario(null);
     expect(raced.res.status).toBe(409);
     expect(raced.deletedTables).toEqual(["products"]);
     expect(raced.storageList).not.toHaveBeenCalled();
+
+    // Error fallback: empty error.message surfaces code (or Unknown database error) and logs context
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const codeFallback = await runScenario(
+        { id: "draft-1" },
+        { table: "orders", error: { message: "", code: "22P02" } },
+      );
+      expect(codeFallback.res.status).toBe(500);
+      expect(codeFallback.body.error).toBe(
+        "Could not verify order history before deletion: 22P02",
+      );
+      expect(codeFallback.deletedTables).toEqual([]);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "[admin/products/delete] reference check failed",
+        expect.objectContaining({ table: "orders", code: "22P02", productId: "draft-1" }),
+      );
+
+      const unknownFallback = await runScenario(
+        { id: "draft-1" },
+        { table: "subscriptions", error: { message: "" } },
+      );
+      expect(unknownFallback.res.status).toBe(500);
+      expect(unknownFallback.body.error).toBe(
+        "Could not verify order history before deletion: Unknown database error",
+      );
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });
