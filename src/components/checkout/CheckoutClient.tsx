@@ -786,7 +786,9 @@ export function CheckoutClient({
                           id: "express" as const,
                           title: t("deliveryExpress"),
                           desc: t("deliveryExpressDesc", {
-                            hour: storeSettings.express.cutoff_time.split(":")[0] || "17",
+                            hour:
+                              storeSettings.express.cutoff_time.split(":")[0] ||
+                              String(STORE_CONFIG.expressCutoffHourKuwait),
                           }),
                           fee: formatKWD(storeSettings.express.fee_kwd, locale),
                           disabled: !expressCheck.eligible,

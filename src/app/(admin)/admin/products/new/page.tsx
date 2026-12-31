@@ -23,7 +23,11 @@ export default async function AdminNewProductPage() {
   }
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStockCount}
+      productCount={otherProducts.length}
+    >
       <ProductEditorClient mode="create" otherProducts={otherProducts} />
     </AdminShell>
   );

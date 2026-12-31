@@ -44,7 +44,11 @@ export default async function AdminEditProductPage({
   const lowStockCount = ((lowRes.data ?? []) as unknown as AdminLowStockRow[]).length;
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStockCount}
+      productCount={otherProducts.length + 1}
+    >
       <ProductEditorClient
         mode="edit"
         initialProduct={product}

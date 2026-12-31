@@ -34,7 +34,11 @@ export default async function AdminProductsPage({
   }
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStockCount}
+      productCount={products.length}
+    >
       <ProductsListClient
         initialProducts={products}
         initialStatusFilter={initialStatusFilter}

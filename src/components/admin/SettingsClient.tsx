@@ -191,7 +191,7 @@ export function SettingsClient({ initialSettings }: { initialSettings: StoreSett
           <Input
             id="set-exp-cutoff"
             label="Express Cutoff Time (HH:MM AST)"
-            placeholder="17:00"
+            placeholder="16:00"
             value={cutoffTime}
             onChange={(e) => setCutoffTime(e.target.value)}
           />

@@ -37,3 +37,27 @@ export async function requireAdminSession(): Promise<AdminSessionContext> {
     email: user.email ?? "",
   };
 }
+
+type ProductsCountClient = {
+  from: (table: "products") => {
+    select: (
+      columns: string,
+      options?: { count?: "exact" | "planned" | "estimated"; head?: boolean },
+    ) => PromiseLike<{ count: number | null; error: unknown }>;
+  };
+};
+
+/**
+ * Exact real DB product count matching the /admin/products "All (N)" query.
+ */
+export async function getAdminProductCount(
+  supabase: ProductsCountClient,
+): Promise<number> {
+  const { count, error } = await supabase
+    .from("products")
+    .select("id", { count: "exact", head: true });
+  if (error || typeof count !== "number") {
+    return 0;
+  }
+  return count;
+}

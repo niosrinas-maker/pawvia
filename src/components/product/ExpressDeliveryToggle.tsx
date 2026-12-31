@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/cn";
 import type { AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import { formatExpressCutoffTime } from "@/lib/format/shipping";
 import { useShopStore } from "@/store/shop";
 import type { ExpressSettings, ProductWithVariants } from "@/types/db";
 
@@ -57,7 +58,7 @@ export function ExpressDeliveryToggle({
                   minutes: expressSettings.promise_minutes,
                   hours: expressSettings.service_hours,
                 })
-              : `${t("expressBeforeCutoff", { cutoff: expressSettings.cutoff_time })} (${expressSettings.service_hours})`}
+              : `${t("expressBeforeCutoff", { cutoff: formatExpressCutoffTime(expressSettings.cutoff_time, locale) })} (${expressSettings.service_hours})`}
           </p>
         </div>
       </div>

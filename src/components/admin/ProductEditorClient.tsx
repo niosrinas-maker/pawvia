@@ -234,6 +234,8 @@ export function ProductEditorClient({
 
   const [uploadingModel, setUploadingModel] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteDraftOpen, setDeleteDraftOpen] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -506,8 +508,32 @@ export function ProductEditorClient({
     }
   };
 
+  const handlePermanentDeleteDraft = async () => {
+    if (mode !== "edit" || isActive) return;
+    setDeletingDraft(true);
+    try {
+      const res = await fetch(`/api/admin/products/${productId}?permanent=true`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast(data.error ?? "Failed to delete draft product.", "error");
+        return;
+      }
+      setDirty(false);
+      toast(`${nameEn || "Draft"} permanently deleted`);
+      setDeleteDraftOpen(false);
+      router.push("/admin/products");
+      router.refresh();
+    } catch {
+      toast("Network error deleting draft product.", "error");
+    } finally {
+      setDeletingDraft(false);
+    }
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6">
       {/* Sticky Save Bar */}
       <div className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-chocolate/10 bg-white/95 px-4 py-3 shadow-paw-card backdrop-blur-md">
         <div className="flex items-center gap-3">
@@ -545,6 +571,19 @@ export function ProductEditorClient({
               View on PDP
             </Link>
           )}
+          {mode === "edit" && !isActive && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="editor-delete-draft-btn"
+              onClick={() => setDeleteDraftOpen(true)}
+              className="bg-danger/10 text-danger hover:bg-danger/20"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Delete Draft</span>
+            </Button>
+          )}
           <Button variant="primary" loading={saving} onClick={handleSave}>
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>Save Product</span>
@@ -559,7 +598,7 @@ export function ProductEditorClient({
       )}
 
       {/* 1. Basics */}
-      <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+      <section className="min-w-0 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
         <h2 className="font-display text-xl font-bold text-chocolate">1. Product Basics</h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Input
@@ -789,7 +828,7 @@ export function ProductEditorClient({
                     setDirty(true);
                   }}
                   placeholder={`Highlight #${idx + 1} (English)`}
-                  className="flex-1 rounded-[12px] border border-chocolate/15 bg-cream px-3 py-2 text-xs text-chocolate"
+                  className="min-w-0 flex-1 rounded-[12px] border border-chocolate/15 bg-cream px-3 py-2 text-xs text-chocolate"
                 />
                 <input
                   type="text"
@@ -802,7 +841,7 @@ export function ProductEditorClient({
                     setDirty(true);
                   }}
                   placeholder={`ميزة #${idx + 1} (بالعربية)`}
-                  className="flex-1 rounded-[12px] border border-chocolate/15 bg-cream px-3 py-2 text-xs text-chocolate"
+                  className="min-w-0 flex-1 rounded-[12px] border border-chocolate/15 bg-cream px-3 py-2 text-xs text-chocolate"
                 />
                 <button
                   type="button"
@@ -907,7 +946,7 @@ export function ProductEditorClient({
       </section>
 
       {/* 2. Pricing */}
-      <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+      <section className="min-w-0 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-chocolate">2. Pricing (KWD)</h2>
           {savingsPercent > 0 && <Badge variant="sale">Saving {savingsPercent}%</Badge>}
@@ -947,7 +986,7 @@ export function ProductEditorClient({
       </section>
 
       {/* 3. Multi-Angle Photo Uploader */}
-      <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+      <section className="min-w-0 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
         <h2 className="font-display text-xl font-bold text-chocolate">
           3. Multi-Angle Photo Uploader, Tagged Media &amp; 360° Spin Studio
         </h2>
@@ -969,7 +1008,7 @@ export function ProductEditorClient({
       </section>
 
       {/* 4. Variants Matrix */}
-      <section className="space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
+      <section className="min-w-0 space-y-4 rounded-[24px] border border-chocolate/10 bg-white p-6 shadow-paw-soft">
         <h2 className="font-display text-xl font-bold text-chocolate">4. Variants & Stock</h2>
 
         <div className="grid grid-cols-1 gap-4 rounded-[20px] bg-cream p-4 sm:grid-cols-4">
@@ -1485,6 +1524,39 @@ export function ProductEditorClient({
           }}
         />
       </section>
+
+      {/* Confirm Draft Permanent Delete */}
+      <Modal
+        open={deleteDraftOpen}
+        onClose={() => {
+          if (!deletingDraft) setDeleteDraftOpen(false);
+        }}
+        title="Permanently delete this draft?"
+      >
+        <p className="text-sm text-chocolate-soft">
+          This permanently removes draft <strong>{nameEn || sku}</strong> along with its variants
+          and media. Drafts referenced by existing orders or subscriptions cannot be deleted.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={deletingDraft}
+            onClick={() => setDeleteDraftOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={deletingDraft}
+            className="bg-danger text-white hover:bg-danger/90"
+            onClick={() => void handlePermanentDeleteDraft()}
+          >
+            Delete Draft
+          </Button>
+        </div>
+      </Modal>
 
       {/* Confirm Variant Delete */}
       <Modal

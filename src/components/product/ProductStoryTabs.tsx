@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import type { AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
 import { formatDimensionsPair, type DimensionUnit } from "@/lib/format/dimensions";
+import { formatExpressCutoffTime } from "@/lib/format/shipping";
 import type { ProductSize, ProductWithVariants, StoreSettingsBundle } from "@/types/db";
 
 interface ProductStoryTabsProps {
@@ -198,7 +199,10 @@ export function ProductStoryTabs({
           </p>
           {settings.express.enabled && product.express_eligible && (
             <p className="font-semibold text-espresso">
-              {t("expressBeforeCutoff", { cutoff: settings.express.cutoff_time })} (+
+              {t("expressBeforeCutoff", {
+                cutoff: formatExpressCutoffTime(settings.express.cutoff_time, locale),
+              })}{" "}
+              (+
               {formatKWD(settings.express.fee_kwd, locale)})
             </p>
           )}

@@ -91,9 +91,9 @@ export function Header({
       data-testid="store-header"
       className="sticky top-0 z-40 border-b border-chocolate/10 bg-cream/95 backdrop-blur-md"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-3 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-1.5 sm:gap-2.5 sm:px-5 sm:py-2.5 lg:gap-2.5 lg:px-6 xl:gap-3">
         {/* Start: Mobile menu + Wordmark */}
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -108,14 +108,14 @@ export function Header({
             aria-label="Pawvia"
             className="inline-flex shrink-0 items-center focus-visible:rounded-xl"
           >
-            <PawviaWordmark className="[&>svg]:h-7 sm:[&>svg]:h-9" />
+            <PawviaWordmark className="[&>svg]:h-7 sm:[&>svg]:h-8" />
           </Link>
         </div>
 
         {/* Center: Desktop Mega-Menu Triggers */}
         <nav
           aria-label="Main navigation"
-          className="hidden items-center gap-2 lg:flex"
+          className="hidden shrink-0 items-center gap-0.5 lg:flex xl:gap-1"
           onMouseLeave={() => setDesktopMenu(null)}
         >
           {visiblePets.length > 0 && (
@@ -126,14 +126,14 @@ export function Header({
                 onClick={() => setDesktopMenu((prev) => (prev === "pet" ? null : "pet"))}
                 aria-expanded={desktopMenu === "pet"}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors cursor-pointer",
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-bold text-chocolate transition-colors xl:px-3 xl:text-sm cursor-pointer",
                   desktopMenu === "pet" ? "bg-peach" : "hover:bg-peach/70",
                 )}
               >
                 <span>{tNav("shopByPet")}</span>
                 <ChevronDown
                   className={cn(
-                    "h-4 w-4 transition-transform",
+                    "h-3.5 w-3.5 shrink-0 transition-transform",
                     desktopMenu === "pet" && "rotate-180",
                   )}
                   aria-hidden="true"
@@ -179,14 +179,14 @@ export function Header({
                 }
                 aria-expanded={desktopMenu === "category"}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-chocolate transition-colors cursor-pointer",
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-bold text-chocolate transition-colors xl:px-3 xl:text-sm cursor-pointer",
                   desktopMenu === "category" ? "bg-peach" : "hover:bg-peach/70",
                 )}
               >
                 <span>{tNav("shopByCategory")}</span>
                 <ChevronDown
                   className={cn(
-                    "h-4 w-4 transition-transform",
+                    "h-3.5 w-3.5 shrink-0 transition-transform",
                     desktopMenu === "category" && "rotate-180",
                   )}
                   aria-hidden="true"
@@ -214,35 +214,38 @@ export function Header({
 
           <Link
             href="/shop"
-            className="rounded-full px-3.5 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
+            className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-bold text-chocolate transition-colors hover:bg-peach/70 xl:px-3 xl:text-sm"
           >
             {tNav("shopAll")}
           </Link>
           <Link
             href="/shop?sale=1"
-            className="rounded-full px-3.5 py-2 text-sm font-bold text-berry transition-colors hover:bg-peach/70"
+            className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-bold text-berry transition-colors hover:bg-peach/70 xl:px-3 xl:text-sm"
           >
             {tNav("offers")}
           </Link>
           <Link
             href="/size-guide"
-            className="rounded-full px-3.5 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
+            className="hidden shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-bold text-chocolate transition-colors hover:bg-peach/70 xl:inline-flex xl:px-3 xl:text-sm"
           >
             {tNav("sizeGuide")}
           </Link>
           <Link
             href="/care-corner"
-            className="hidden xl:inline-flex rounded-full px-3.5 py-2 text-sm font-bold text-chocolate transition-colors hover:bg-peach/70"
+            className="hidden shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-bold text-chocolate transition-colors hover:bg-peach/70 2xl:inline-flex 2xl:px-3 2xl:text-sm"
           >
             {tNav("careCorner")}
           </Link>
         </nav>
 
         {/* Search Field (Desktop) */}
-        <form onSubmit={handleSearchSubmit} className="hidden max-w-xs flex-1 md:block">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="hidden min-w-[180px] max-w-xs flex-1 md:block lg:min-w-[200px] xl:min-w-[220px]"
+        >
           <div className="relative">
             <Search
-              className="pointer-events-none absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
+              className="pointer-events-none absolute top-1/2 start-3 h-4 w-4 -translate-y-1/2 text-chocolate-soft"
               aria-hidden="true"
             />
             <input
@@ -251,7 +254,7 @@ export function Header({
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label={tNav("searchAria")}
               placeholder={tCommon("searchPlaceholder")}
-              className="w-full rounded-full border border-chocolate/12 bg-white py-2 ps-10 pe-4 text-sm text-chocolate placeholder:text-chocolate-soft/70 focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30 text-start"
+              className="w-full min-w-0 rounded-full border border-chocolate/12 bg-white py-2 ps-9 pe-3 text-[13px] text-chocolate placeholder:text-chocolate-soft/70 focus:border-espresso focus:outline-none focus-visible:ring-2 focus-visible:ring-berry/30 text-start xl:text-sm"
             />
           </div>
         </form>

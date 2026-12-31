@@ -1,4 +1,4 @@
-import { requireAdminSession } from "@/lib/supabase/admin";
+import { getAdminProductCount, requireAdminSession } from "@/lib/supabase/admin";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import type { AdminLowStockRow, AdminSubscriptionSummary } from "@/types/db";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -21,11 +21,13 @@ export default async function AdminSubscriptionsPage() {
   let summary: AdminSubscriptionSummary = EMPTY_SUMMARY;
   let migrationWarning: string | null = null;
   let lowStockCount = 0;
+  let productCount = 0;
 
   if (supabase) {
-    const [subRes, lowRes] = await Promise.all([
+    const [subRes, lowRes, pCount] = await Promise.all([
       supabase.rpc("admin_subscription_summary"),
       supabase.rpc("admin_low_stock"),
+      getAdminProductCount(supabase),
     ]);
     if (subRes.error || !subRes.data) {
       migrationWarning = subRes.error?.message ?? "RPC returned empty.";
@@ -33,10 +35,15 @@ export default async function AdminSubscriptionsPage() {
       summary = subRes.data as unknown as AdminSubscriptionSummary;
     }
     lowStockCount = ((lowRes.data ?? []) as unknown as AdminLowStockRow[]).length;
+    productCount = pCount;
   }
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStockCount}
+      productCount={productCount}
+    >
       <SubscriptionsClient initialSummary={summary} migrationWarning={migrationWarning} />
     </AdminShell>
   );

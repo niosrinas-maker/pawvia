@@ -3,14 +3,12 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { STORE_CONFIG, type AppLocale } from "@/lib/config";
 import { formatKWD } from "@/lib/format/currency";
+import {
+  formatExpressCutoffTime,
+  formatGovernorateExpressEta,
+} from "@/lib/format/shipping";
 import type { StoreSettingsBundle } from "@/types/db";
 import { PaymentMethodLogos } from "@/components/ui/PaymentMethodLogos";
-
-function formatCutoffTime(hour24: number, isArabic: boolean): string {
-  const h12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  const suffix = hour24 >= 12 ? (isArabic ? "مساءً" : "PM") : isArabic ? "صباحاً" : "AM";
-  return `${h12}:00 ${suffix} ${isArabic ? "بتوقيت الكويت" : "AST"}`;
-}
 
 export function DeliveryPromiseBlock({
   locale,
@@ -41,10 +39,8 @@ export function DeliveryPromiseBlock({
     storeSettings?.express.fee_kwd ?? STORE_CONFIG.expressDeliveryFeeKwd,
     locale,
   );
-  const rawHour = Number((storeSettings?.express.cutoff_time ?? "").split(":")[0]);
-  const cutoffHour =
-    Number.isFinite(rawHour) && rawHour > 0 ? rawHour : STORE_CONFIG.expressCutoffHourKuwait;
-  const cutoffLabel = formatCutoffTime(cutoffHour, isArabic);
+  const expressCutoffTime = storeSettings?.express.cutoff_time;
+  const cutoffLabel = formatExpressCutoffTime(expressCutoffTime, locale);
 
   if (variant === "compact") {
     return (
@@ -119,7 +115,7 @@ export function DeliveryPromiseBlock({
                   {isArabic ? gov.standardEtaAr : gov.standardEtaEn}
                 </td>
                 <td className="px-4 py-3 font-semibold text-chocolate">
-                  {isArabic ? gov.expressEtaAr : gov.expressEtaEn}
+                  {formatGovernorateExpressEta(gov, expressCutoffTime, locale)}
                 </td>
               </tr>
             ))}
