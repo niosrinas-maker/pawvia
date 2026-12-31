@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Copy, Download, Edit, FileSpreadsheet, History, ImagePlus, Plus, Search, Trash2 } from "lucide-react";
+import { summarizeAdminProductCounts } from "@/lib/admin/product-counts";
 import { formatKWD } from "@/lib/format/currency";
 import type { ProductCategory, ProductWithVariants } from "@/types/db";
 import { BulkCsvImportModal } from "@/components/admin/BulkCsvImportModal";
@@ -31,8 +32,10 @@ export function ProductsListClient({
   const [statusFilter, setStatusFilter] = useState<ProductsStatusFilter>(initialStatusFilter);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductWithVariants | null>(null);
+  const [deletingDraft, setDeletingDraft] = useState(false);
 
-  const draftCount = products.filter((p) => !p.is_active).length;
+  const counts = summarizeAdminProductCounts(products);
+  const draftCount = counts.drafts;
 
   const filtered = products.filter((p) => {
     if (statusFilter === "drafts" && p.is_active) {
@@ -108,11 +111,12 @@ export function ProductsListClient({
   };
 
   const handleSoftDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !deleteTarget.is_active) return;
     try {
       const res = await fetch(`/api/admin/products/${deleteTarget.id}`, { method: "DELETE" });
       if (!res.ok) {
-        toast("Failed to archive product", "error");
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        toast(data.error ?? "Failed to archive product", "error");
         return;
       }
       setProducts((prev) =>
@@ -120,13 +124,37 @@ export function ProductsListClient({
       );
       toast(`${deleteTarget.name_en} deactivated (soft-deleted)`);
       setDeleteTarget(null);
+      router.refresh();
     } catch {
       toast("Network error archiving product", "error");
     }
   };
 
+  const handlePermanentDeleteDraft = async () => {
+    if (!deleteTarget || deleteTarget.is_active) return;
+    setDeletingDraft(true);
+    try {
+      const res = await fetch(`/api/admin/products/${deleteTarget.id}?permanent=true`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast(data.error ?? "Failed to delete draft product", "error");
+        return;
+      }
+      setProducts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      toast(`${deleteTarget.name_en} permanently deleted`);
+      setDeleteTarget(null);
+      router.refresh();
+    } catch {
+      toast("Network error deleting draft product", "error");
+    } finally {
+      setDeletingDraft(false);
+    }
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold text-chocolate">Products</h1>
@@ -216,9 +244,9 @@ export function ProductsListClient({
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "all", label: `All (${products.length})` },
-                { id: "drafts", label: `Drafts & Needs Photos (${draftCount})` },
-                { id: "active", label: `Active (${products.length - draftCount})` },
+                { id: "all", label: `All (${counts.all})` },
+                { id: "drafts", label: `Drafts & Needs Photos (${counts.drafts})` },
+                { id: "active", label: `Active (${counts.active})` },
               ] as const
             ).map((tab) => (
               <button
@@ -265,7 +293,7 @@ export function ProductsListClient({
               key={p.id}
               className="flex flex-col justify-between gap-4 rounded-[22px] border border-chocolate/10 bg-white p-4 shadow-paw-soft sm:flex-row sm:items-center"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex min-w-0 flex-1 items-center gap-3.5">
                 <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-[14px] bg-peach">
                   {hasPlaceholder ? (
                     <ProductPlaceholder category={p.category} compact />
@@ -273,11 +301,11 @@ export function ProductsListClient({
                     <CroppedImage entry={p.images.main} alt={p.name_en} />
                   )}
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/admin/products/${p.id}`}
-                      className="truncate font-display text-base font-bold text-chocolate hover:text-berry"
+                      className="max-w-full truncate font-display text-base font-bold text-chocolate hover:text-berry"
                     >
                       {p.name_en}
                     </Link>
@@ -297,7 +325,7 @@ export function ProductsListClient({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleToggleActive(p)}
@@ -309,22 +337,26 @@ export function ProductsListClient({
                   type="button"
                   onClick={() => void handleDuplicate(p)}
                   aria-label={`Duplicate ${p.name_en}`}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-cream text-chocolate hover:bg-peach cursor-pointer"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream text-chocolate hover:bg-peach cursor-pointer"
                 >
                   <Copy className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <Link
                   href={`/admin/products/${p.id}`}
                   aria-label={`Edit ${p.name_en}`}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-chocolate text-cream hover:bg-[#3a1d13]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-chocolate text-cream hover:bg-[#3a1d13]"
                 >
                   <Edit className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(p)}
-                  aria-label={`Archive ${p.name_en}`}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-danger/10 text-danger hover:bg-danger/20 cursor-pointer"
+                  title={p.is_active ? "Deactivate Product" : "Delete Draft"}
+                  aria-label={
+                    p.is_active ? `Deactivate ${p.name_en}` : `Delete draft ${p.name_en}`
+                  }
+                  data-testid={p.is_active ? `deactivate-${p.id}` : `delete-draft-${p.id}`}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-danger/10 text-danger hover:bg-danger/20 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -336,21 +368,58 @@ export function ProductsListClient({
 
       <Modal
         open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        title="Deactivate Product?"
+        onClose={() => {
+          if (!deletingDraft) setDeleteTarget(null);
+        }}
+        title={
+          deleteTarget?.is_active
+            ? "Deactivate Product?"
+            : "Permanently delete this draft?"
+        }
       >
-        <p className="text-sm text-chocolate-soft">
-          This sets <strong>{deleteTarget?.name_en}</strong> to inactive (`is_active = false`) so
-          it is hidden from the storefront while preserving order history.
-        </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => void handleSoftDelete()}>
-            Deactivate
-          </Button>
-        </div>
+        {deleteTarget?.is_active ? (
+          <>
+            <p className="text-sm text-chocolate-soft">
+              This sets <strong>{deleteTarget.name_en}</strong> to inactive (`is_active = false`)
+              so it is hidden from the storefront while preserving order history.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void handleSoftDelete()}>
+                Deactivate
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-chocolate-soft">
+              This permanently removes draft <strong>{deleteTarget?.name_en}</strong> along with
+              its variants and media. Drafts referenced by existing orders or subscriptions cannot
+              be deleted.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={deletingDraft}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={deletingDraft}
+                className="bg-danger text-white hover:bg-danger/90"
+                onClick={() => void handlePermanentDeleteDraft()}
+              >
+                Delete Draft
+              </Button>
+            </div>
+          </>
+        )}
       </Modal>
 
       <BulkCsvImportModal

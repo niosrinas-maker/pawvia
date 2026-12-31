@@ -26,7 +26,11 @@ export default async function AdminBulkPhotosPage() {
   }
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStockCount}
+      productCount={products.length}
+    >
       <BulkPhotoImportClient initialProducts={products} />
     </AdminShell>
   );

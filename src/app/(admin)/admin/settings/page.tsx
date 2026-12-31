@@ -1,4 +1,4 @@
-import { requireAdminSession } from "@/lib/supabase/admin";
+import { getAdminProductCount, requireAdminSession } from "@/lib/supabase/admin";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import { getStoreSettings } from "@/lib/supabase/settings";
 import type { AdminLowStockRow } from "@/types/db";
@@ -12,15 +12,24 @@ export default async function AdminSettingsPage() {
   const supabase = await createSessionServerClient();
 
   let lowStockCount = 0;
+  let productCount = 0;
   const settings = await getStoreSettings();
 
   if (supabase) {
-    const lowRes = await supabase.rpc("admin_low_stock");
+    const [lowRes, pCount] = await Promise.all([
+      supabase.rpc("admin_low_stock"),
+      getAdminProductCount(supabase),
+    ]);
     lowStockCount = ((lowRes.data ?? []) as unknown as AdminLowStockRow[]).length;
+    productCount = pCount;
   }
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStockCount}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStockCount}
+      productCount={productCount}
+    >
       <SettingsClient initialSettings={settings} />
     </AdminShell>
   );

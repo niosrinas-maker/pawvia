@@ -23,7 +23,7 @@ export function Input({ label, error, hint, id, className, ...props }: InputProp
   const fieldId = id ?? generatedId;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={fieldId} className="text-sm font-semibold text-chocolate text-start">
           {label}
@@ -51,7 +51,7 @@ export function Select({ label, error, hint, id, className, children, ...props }
   const fieldId = id ?? generatedId;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={fieldId} className="text-sm font-semibold text-chocolate text-start">
           {label}
@@ -83,7 +83,7 @@ export function Textarea({ label, error, hint, id, className, rows = 3, ...props
   const fieldId = id ?? generatedId;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {label && (
         <label htmlFor={fieldId} className="text-sm font-semibold text-chocolate text-start">
           {label}

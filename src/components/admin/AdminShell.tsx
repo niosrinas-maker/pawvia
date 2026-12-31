@@ -25,6 +25,7 @@ import { PawviaWordmark } from "@/components/ui/PawviaWordmark";
 interface AdminShellProps {
   adminEmail: string;
   lowStockCount: number;
+  productCount?: number;
   children: ReactNode;
 }
 
@@ -43,7 +44,7 @@ const NAV_ITEMS = [
   { href: "/admin/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;
 
-export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellProps) {
+export function AdminShell({ adminEmail, lowStockCount, productCount, children }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -85,14 +86,28 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
                     <Icon className="h-4 w-4" aria-hidden="true" />
                     <span>{label}</span>
                   </span>
-                  {href === "/admin/products" && lowStockCount > 0 && (
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-[11px] font-bold",
-                        active ? "bg-blush text-chocolate" : "bg-warning/25 text-chocolate",
+                  {href === "/admin/products" && (typeof productCount === "number" || lowStockCount > 0) && (
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {lowStockCount > 0 && (
+                        <span
+                          title={`${lowStockCount} low-stock variant${lowStockCount === 1 ? "" : "s"}`}
+                          aria-label={`${lowStockCount} low-stock variant${lowStockCount === 1 ? "" : "s"}`}
+                          className="h-2 w-2 rounded-full bg-warning"
+                        />
                       )}
-                    >
-                      {lowStockCount}
+                      {typeof productCount === "number" && (
+                        <span
+                          data-testid="admin-sidebar-products-count"
+                          title={`${productCount} total product${productCount === 1 ? "" : "s"}`}
+                          aria-label={`${productCount} total product${productCount === 1 ? "" : "s"}`}
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[11px] font-bold",
+                            active ? "bg-blush text-chocolate" : "bg-peach text-chocolate",
+                          )}
+                        >
+                          {productCount}
+                        </span>
+                      )}
                     </span>
                   )}
                 </Link>
@@ -147,7 +162,9 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-clip px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+          {children}
+        </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
@@ -168,9 +185,12 @@ export function AdminShell({ adminEmail, lowStockCount, children }: AdminShellPr
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
               <span className="truncate max-w-full px-0.5">{label}</span>
-              {href === "/admin/products" && lowStockCount > 0 && (
-                <span className="absolute top-0.5 end-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[9px] font-bold text-chocolate">
-                  {lowStockCount}
+              {href === "/admin/products" && typeof productCount === "number" && (
+                <span
+                  title={`${productCount} total product${productCount === 1 ? "" : "s"}`}
+                  className="absolute top-0.5 end-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-peach px-1 text-[9px] font-bold text-chocolate"
+                >
+                  {productCount}
                 </span>
               )}
             </Link>

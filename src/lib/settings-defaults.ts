@@ -8,8 +8,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettingsBundle = {
   },
   express: {
     enabled: false,
-    fee_kwd: 2.0,
-    cutoff_time: "17:00",
+    fee_kwd: STORE_CONFIG.expressDeliveryFeeKwd,
+    cutoff_time: `${String(STORE_CONFIG.expressCutoffHourKuwait).padStart(2, "0")}:00`,
     service_hours: "09:00-21:00",
     area_slugs: [],
     promise_minutes: null,

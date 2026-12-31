@@ -7,6 +7,7 @@ import { BRAND_NAME_AR, STORE_CONFIG } from "@/lib/config";
 import { getInstagramUrl } from "@/lib/env";
 import { isLivePaymentConfigured } from "@/lib/payments";
 import { buildStoreMetadata } from "@/lib/seo";
+import { getStoreSettings } from "@/lib/supabase/settings";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
 
@@ -39,6 +40,7 @@ export default async function AboutPage({
   const instagramUrl = getInstagramUrl();
   const licenceNumber = STORE_CONFIG.commercialLicenceNumber;
   const livePaymentsEnabled = isLivePaymentConfigured();
+  const storeSettings = await getStoreSettings();
 
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8 text-start">
@@ -124,6 +126,7 @@ export default async function AboutPage({
         locale={locale}
         variant="full"
         livePaymentsEnabled={livePaymentsEnabled}
+        storeSettings={storeSettings}
       />
 
       <div className="flex justify-start">

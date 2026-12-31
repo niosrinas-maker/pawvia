@@ -3,6 +3,7 @@ import { setRequestLocale } from "next-intl/server";
 import { getLegalMeta } from "@/lib/legal";
 import { isLivePaymentConfigured } from "@/lib/payments";
 import { buildStoreMetadata } from "@/lib/seo";
+import { getStoreSettings } from "@/lib/supabase/settings";
 import { LegalPageView } from "@/components/layout/LegalPageView";
 import { DeliveryPromiseBlock } from "@/components/ui/DeliveryPromiseBlock";
 
@@ -28,7 +29,10 @@ export default async function ShippingPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const livePaymentsEnabled = isLivePaymentConfigured();
+  const [livePaymentsEnabled, storeSettings] = await Promise.all([
+    Promise.resolve(isLivePaymentConfigured()),
+    getStoreSettings(),
+  ]);
 
   return (
     <div className="space-y-2">
@@ -38,6 +42,7 @@ export default async function ShippingPage({
           locale={locale}
           variant="full"
           livePaymentsEnabled={livePaymentsEnabled}
+          storeSettings={storeSettings}
         />
       </div>
     </div>

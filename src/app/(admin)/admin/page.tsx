@@ -16,7 +16,7 @@ import {
   getPaymentProviderName,
   isLivePaymentConfigured,
 } from "@/lib/payments";
-import { requireAdminSession } from "@/lib/supabase/admin";
+import { getAdminProductCount, requireAdminSession } from "@/lib/supabase/admin";
 import { createSessionServerClient } from "@/lib/supabase/server";
 import type { AdminLowStockRow, OrderRow } from "@/types/db";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -31,19 +31,22 @@ export default async function AdminDashboardPage() {
 
   let orders: OrderRow[] = [];
   let lowStock: AdminLowStockRow[] = [];
+  let productCount = 0;
 
   if (supabase) {
-    const [ordersRes, lowStockRes] = await Promise.all([
+    const [ordersRes, lowStockRes, pCount] = await Promise.all([
       supabase
         .from("orders")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(200),
       supabase.rpc("admin_low_stock"),
+      getAdminProductCount(supabase),
     ]);
 
     orders = (ordersRes.data ?? []) as unknown as OrderRow[];
     lowStock = (lowStockRes.data ?? []) as unknown as AdminLowStockRow[];
+    productCount = pCount;
   }
 
   const now = new Date();
@@ -73,7 +76,11 @@ export default async function AdminDashboardPage() {
   const otpProviderName = (process.env.COD_OTP_PROVIDER ?? "mock").trim().toLowerCase();
 
   return (
-    <AdminShell adminEmail={session.email} lowStockCount={lowStock.length}>
+    <AdminShell
+      adminEmail={session.email}
+      lowStockCount={lowStock.length}
+      productCount={productCount}
+    >
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
